@@ -59,7 +59,8 @@ def player_ratings(pid: int, season: str | None = None, min_minutes: float = 450
 
 @router.get("/ratings/roles")
 def roles():
-    return {r: {"label": ROLE_LABELS[r], "competences": list(c)} for r, c in ROLE_COMPETENCES.items()}
+    return {r: {"label": ROLE_LABELS[r], "competences": list(c),
+                "video_competences": [k for k, (ind, _) in c.items() if not ind]} for r, c in ROLE_COMPETENCES.items()}
 
 
 @router.get("/players/{pid}/timeline")
@@ -277,3 +278,114 @@ def export_history(pid: int, format: str = Query("csv"), db: Session = Depends(g
     p = _player(db, pid)
     return _file(table_export(f"Historique des performances — {p.name}", "Match par match", header, rows, [tl["note"]], format),
                  f"historique_{pid}", format)
+
+
+# ------------------------------------------------------------------ StatsBomb Open Data
+class StatsBombMatch(BaseModel):
+    match: dict
+    events: list[dict]
+    lineups: list[dict]
+    competition: str
+    season: str
+    event_teams: list[str] | None = None
+    force: bool = False
+
+
+@router.post("/connectors/statsbomb/match")
+def statsbomb_match(body: StatsBombMatch, db: Session = Depends(get_db)):
+    """Import one StatsBomb Open Data match (team rows, player rows, events) as provider data."""
+    import tempfile
+
+    from .connectors.statsbomb import convert_match, season_label
+    from .importers.stats import import_stats
+
+    mid = body.match.get("match_id")
+    done = [f for f in db.scalars(select(ImportedFile).where(ImportedFile.source == "StatsBomb Open Data"))
+            if (f.meta or {}).get("statsbomb_match_id") == mid]
+    if done and not body.force:
+        return {"match_id": mid, "status": "already_imported", "files": [f.id for f in done]}
+    season = season_label(body.season)
+    frames = convert_match(body.match, body.events, body.lineups, body.competition, season,
+                           set(body.event_teams) if body.event_teams else None)
+    out = {"match_id": mid, "status": "imported", "rows": {}}
+    with tempfile.TemporaryDirectory() as tmp:
+        for kind in ("team", "players", "events"):
+            df = frames[kind]
+            if df.empty:
+                continue
+            path = Path(tmp) / f"statsbomb_{mid}_{kind}.csv"
+            df.to_csv(path, index=False)
+            rec = ImportedFile(filename=path.name, category="events" if kind == "events" else "stats", file_format="csv",
+                               source="StatsBomb Open Data", source_reliability="provider", season=season,
+                               meta={"statsbomb_match_id": mid, "competition": body.competition}, issues=[],
+                               history=[{"at": datetime.utcnow().isoformat(), "action": "statsbomb_import"}])
+            db.add(rec)
+            db.flush()
+            res = import_stats(db, rec, path, competition=body.competition, default_season=season)
+            rec.meta = {**rec.meta, "statsbomb_match_id": mid, "competition": body.competition}
+            out["rows"][kind] = res.get("imported")
+    db.commit()
+    return out
+
+
+# ------------------------------------------------------------------ AI video analysis results
+class AiAction(BaseModel):
+    t: float
+    end: float | None = None
+    action: str
+    description: str | None = None
+    tactical_note: str | None = None
+    importance: int = 2
+    confidence: float = 0.5
+    is_target: bool = False
+
+
+class AiCompetence(BaseModel):
+    competence: str
+    score: float | None = None
+    observations: int = 0
+    evidence: list[dict] = []
+    rationale: str | None = None
+
+
+class AiVideoResult(BaseModel):
+    video_id: int
+    player_id: int | None = None
+    match_id: int | None = None
+    model: str
+    actions: list[AiAction] = []
+    competences: list[AiCompetence] = []
+
+
+@router.post("/ai/video-analysis")
+def save_ai_video(r: AiVideoResult, db: Session = Depends(get_db)):
+    """Store what the AI saw: timeline entries (to validate) and competence estimates (labelled as AI)."""
+    from .models import AiAssessment
+
+    if not db.get(VideoAsset, r.video_id):
+        raise HTTPException(404, "Vidéo inconnue")
+    for a in r.actions:
+        db.add(VideoTag(video_id=r.video_id, timestamp_s=max(0.0, a.t - 3), end_s=(a.end or a.t) + 3,
+                        action_type=a.action[:50], description=(a.description or "")[:500],
+                        tactical_note=a.tactical_note, importance=max(1, min(3, a.importance)),
+                        confidence=max(0.0, min(1.0, a.confidence)), player_id=r.player_id if a.is_target else None,
+                        match_id=r.match_id, origin="ai_vision", validated=None))
+    if r.player_id:
+        for c in r.competences:
+            db.add(AiAssessment(player_id=r.player_id, video_id=r.video_id, match_id=r.match_id, competence=c.competence,
+                                score=None if c.score is None else max(0.0, min(100.0, c.score)),
+                                observations=c.observations, evidence=c.evidence[:30], rationale=c.rationale, model=r.model))
+    v = db.get(VideoAsset, r.video_id)
+    v.status, v.status_detail = "ai_analyzed", f"Analysée par IA ({r.model}) : {len(r.actions)} action(s) à valider."
+    db.commit()
+    return {"actions": len(r.actions), "competences": len(r.competences)}
+
+
+@router.get("/players/{pid}/ai-assessments")
+def ai_assessments(pid: int, db: Session = Depends(get_db)):
+    from .models import AiAssessment
+
+    return _ok([{"id": a.id, "competence": a.competence, "score": a.score, "observations": a.observations,
+                 "evidence": a.evidence, "rationale": a.rationale, "model": a.model, "video_id": a.video_id,
+                 "created_at": a.created_at}
+                for a in db.scalars(select(AiAssessment).where(AiAssessment.player_id == pid).order_by(AiAssessment.created_at))])

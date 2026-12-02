@@ -204,3 +204,20 @@ class Analysis(Base):
     confidence: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     started: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class AiAssessment(Base):
+    """A competence estimated by an AI model from video frames. Never mixed into statistical ratings."""
+
+    __tablename__ = "ai_assessments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id"), index=True)
+    video_id: Mapped[int | None] = mapped_column(ForeignKey("video_assets.id"))
+    match_id: Mapped[int | None] = mapped_column(ForeignKey("matches.id"))
+    competence: Mapped[str] = mapped_column(String(80))
+    score: Mapped[float | None] = mapped_column(Float)          # 0-100, None = not observable in the footage
+    observations: Mapped[int] = mapped_column(Integer, default=0)
+    evidence: Mapped[list] = mapped_column(JSON, default=list)  # [{"t": seconds, "note": str}]
+    rationale: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)

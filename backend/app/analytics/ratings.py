@@ -202,7 +202,28 @@ def ratings(db: Session, pid: int, season: str | None = None, min_minutes: float
     })
     if pid not in pool.index:
         res["rank"] = None
+    _attach_ai_estimates(db, pid, res)
     return res
+
+
+def _attach_ai_estimates(db: Session, pid: int, res: dict) -> None:
+    """Add AI video estimates next to (never inside) the statistical competence scores."""
+    from ..models import AiAssessment
+
+    rows = list(db.scalars(select(AiAssessment).where(AiAssessment.player_id == pid)))
+    by = {}
+    for a in rows:
+        by.setdefault(a.competence, []).append(a)
+    for c in res["competences"]:
+        items = [a for a in by.get(c["competence"], []) if a.score is not None]
+        if items:
+            w = sum(max(1, a.observations) for a in items)
+            c["ai_estimate"] = {"score": round(sum(a.score * max(1, a.observations) for a in items) / w, 1),
+                                "observations": sum(a.observations for a in items), "videos": len({a.video_id for a in items}),
+                                "model": items[-1].model, "data_class": "ai_generated",
+                                "note": "Estimation d'un modèle d'IA à partir d'images de vidéo ; non incluse dans la note globale."}
+    est = [c["ai_estimate"]["score"] for c in res["competences"] if c.get("ai_estimate")]
+    res["ai_estimates"] = len(est)
 
 
 def _latest_season(db: Session, pid: int) -> str | None:

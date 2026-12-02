@@ -3,6 +3,9 @@ import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, Responsi
 import { api, fmt, type Any } from '../api'
 import { SeriesLine } from '../charts'
 import { DownloadButton } from '../download'
+import { friendlyError, hasKey } from '../ai/claude'
+import { writeReport } from '../ai/report'
+import { saveBlob } from '../engine'
 import { Card, Claims, Confidence, Empty, Exports, Limits, MetricTable, PercentileBar } from '../ui'
 import CompareTab from './player/Compare'
 import { GpsTracking, PhysicalPerformance } from './player/Physical'
@@ -169,6 +172,7 @@ function Technical({ r, rt, playerId }: { r: Any; rt: Any; playerId: number }) {
             {c.score != null ? <PercentileBar p={c.score} /> : <div className="muted small">Non évaluable</div>}
             {c.indicators.map((i: Any) => <div key={i.key} className="small muted">{i.label} : {fmt(i.value)} (p{fmt(i.percentile, 0)}, n={i.pool_n})</div>)}
             {c.note && <div className="small note">{c.note}</div>}
+            {c.ai_estimate && <div className="small ai-est" title={c.ai_estimate.note}><span className="dc dc-ai_generated">IA vidéo</span> {c.ai_estimate.score}/100 · {c.ai_estimate.observations} situation(s)</div>}
           </div>))}</div>
       </Card>
       <Card title="Indicateurs techniques (statistiques)"><MetricTable rows={r.technical.metrics} /><div className="muted small">{r.technical.note}</div></Card>
@@ -255,11 +259,13 @@ function Report({ playerId, season }: { playerId: number; season: string }) {
           </section>))}
       </Card>
       <Card title="Rédaction par IA">
-        <p className="small">Une version rédigée par Claude peut être produite à partir des seuls faits ci-contre. Les nombres absents des faits sont signalés.</p>
-        <button className="btn" disabled={!rep.llm_available || busy} onClick={async () => { setBusy(true); setAi(await api.post(`/players/${playerId}/report/ai?season=${season}`, {})); setBusy(false) }}>{busy ? 'Rédaction…' : 'Générer la version IA'}</button>
-        {!rep.llm_available && <div className="warn small">Indisponible : {rep.llm_status.reason}</div>}
-        {ai?.text && <div className="ai-text"><span className="dc dc-ai_generated">Généré par IA</span>{ai.warning && <div className="warn small">{ai.warning} {ai.unverified_numbers.join(', ')}</div>}
-          {ai.text.split('\n').map((p: string, i: number) => p.trim() && <p key={i} className="small">{p}</p>)}</div>}
+        <p className="small">Claude rédige un rapport professionnel à partir des seuls faits ci-contre. Les nombres absents des faits sont signalés. Nécessite votre clé API (Assistant IA).</p>
+        <button className="btn" disabled={!hasKey() || busy} onClick={async () => { setBusy(true); setAi(null); try { setAi(await writeReport(rep)) } catch (e) { setAi({ error: friendlyError(e) }) } setBusy(false) }}>{busy ? 'Rédaction…' : 'Générer la version IA'}</button>
+        {!hasKey() && <div className="warn small">Ajoutez votre clé API dans « Assistant IA ».</div>}
+        {ai?.text && <div className="ai-text"><span className="dc dc-ai_generated">Généré par IA</span> <span className="muted small">{ai.model} · {fmt(ai.usage.costUsd, 3)} $</span>
+          {ai.unverified.length > 0 && <div className="warn small">Nombres absents des faits, à vérifier : {ai.unverified.join(', ')}</div>}
+          {ai.text.split('\n').map((p: string, i: number) => p.trim() && <p key={i} className="small">{p}</p>)}
+          <button className="btn ghost sm" onClick={() => saveBlob(new Blob([ai.text], { type: 'text/plain' }), `rapport_ia_${rep.player.replace(/\s+/g, '_')}.txt`)}>Télécharger (.txt)</button></div>}
         {ai?.error && <div className="error">{ai.error}</div>}
         <h4>Limites</h4><Limits items={rep.limits} />
       </Card>
