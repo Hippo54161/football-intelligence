@@ -35,13 +35,26 @@ def _player(db: Session, pid: int) -> Player:
 
 @router.get("/players/{pid}/maps")
 def maps(pid: int, season: str | None = None, match_id: int | None = None, period: int | None = None,
-         minute_from: int | None = None, minute_to: int | None = None, phase: str | None = None, db: Session = Depends(get_db)):
+         minute_from: int | None = None, minute_to: int | None = None, phase: str | None = None,
+         last_n: int | None = Query(None, ge=1, le=100), db: Session = Depends(get_db)):
     _player(db, pid)
     if phase not in (None, "", "offensive", "defensive"):
         raise HTTPException(400, "phase doit valoir offensive ou defensive")
     if minute_from is not None and minute_to is not None and minute_from > minute_to:
         raise HTTPException(400, "minute_from doit être ≤ minute_to")
-    return _ok(player_maps(db, pid, Filters(season or None, match_id, period, minute_from, minute_to, phase or None)))
+    ids = None
+    if last_n and not match_id:
+        q = select(PlayerStat.match_id).where(PlayerStat.player_id == pid, PlayerStat.granularity == "match",
+                                              PlayerStat.match_id.is_not(None))
+        if season:
+            q = q.where(PlayerStat.season == season)
+        ids = tuple(m for m in db.scalars(q.order_by(PlayerStat.date.desc()).limit(last_n)))
+        if not ids:
+            return _ok({"available": False, "reason": "Aucun match enregistré pour ce joueur : « derniers matchs » inapplicable."})
+    res = player_maps(db, pid, Filters(season or None, match_id, period, minute_from, minute_to, phase or None, ids))
+    if ids is not None and res.get("available"):
+        res["last_n"] = {"requested": last_n, "found": len(ids)}
+    return _ok(res)
 
 
 @router.get("/players/{pid}/matches")
@@ -389,3 +402,81 @@ def ai_assessments(pid: int, db: Session = Depends(get_db)):
                  "evidence": a.evidence, "rationale": a.rationale, "model": a.model, "video_id": a.video_id,
                  "created_at": a.created_at}
                 for a in db.scalars(select(AiAssessment).where(AiAssessment.player_id == pid).order_by(AiAssessment.created_at))])
+
+
+# ------------------------------------------------------------------ tactical shape & sources
+@router.get("/clubs/{club_id}/shape")
+def club_shape(club_id: int, match_id: int | None = None, db: Session = Depends(get_db)):
+    """Average positions of the starting XI from located events (real data only)."""
+    from .analytics.events_engine import ON_BALL
+    from .models import Club, Match, TeamMatchStat
+    from .stats_registry import position_group
+
+    q = select(PlayerStat).where(PlayerStat.club_id == club_id, PlayerStat.granularity == "match")
+    if match_id:
+        q = q.where(PlayerStat.match_id == match_id)
+    lines = list(db.scalars(q))
+    starters = {ln.player_id for ln in lines if (ln.stats or {}).get("starts") in (1, 1.0)}
+    match_ids = {ln.match_id for ln in lines if ln.match_id}
+    evq = select(Event).where(Event.club_id == club_id, Event.x.is_not(None), Event.match_id.in_(match_ids or {-1}))
+    pos: dict[int, list] = {}
+    for e in db.scalars(evq):
+        if e.player_id in starters and e.event_type in ON_BALL:
+            pos.setdefault(e.player_id, []).append((e.x, e.y))
+    if not pos:
+        return {"available": False, "reason": "Aucun événement localisé pour les titulaires : le schéma ne peut pas être "
+                                              "établi à partir de données réelles."}
+    names = {p.id: p for p in db.scalars(select(Player).where(Player.id.in_(pos)))}
+    nodes = []
+    for pid, pts in pos.items():
+        if len(pts) < 5:
+            continue
+        p = names.get(pid)
+        nodes.append({"player_id": pid, "name": p.name if p else str(pid), "position": p.position if p else None,
+                      "group": position_group(p.position) if p else None, "n": len(pts),
+                      "x": round(sum(a for a, _ in pts) / len(pts), 1), "y": round(sum(b for _, b in pts) / len(pts), 1)})
+    nodes.sort(key=lambda n: -n["n"])
+    formations = [t.formation for t in db.scalars(select(TeamMatchStat).where(TeamMatchStat.club_id == club_id,
+                  TeamMatchStat.match_id.in_(match_ids or {-1}))) if t.formation]
+    club = db.get(Club, club_id)
+    m = db.get(Match, match_id) if match_id else None
+    return {"available": True, "club": club.name if club else None, "match": m.date.isoformat() if m else None,
+            "matches": len(match_ids), "nodes": nodes[:11],
+            "formation_declared": max(set(formations), key=formations.count) if formations else None,
+            "provenance": "real" if match_id else "aggregated",
+            "method": "Position moyenne des actions avec ballon de chaque titulaire (événements localisés). "
+                      + ("Un seul match." if match_id else f"Moyenne sur {len(match_ids)} match(s) : schéma agrégé, pas une photo d'un instant.")}
+
+
+SOURCES = [
+    {"id": "statsbomb_open", "name": "StatsBomb Open Data", "url": "https://github.com/statsbomb/open-data",
+     "license": "StatsBomb Public Data User Agreement (usage gratuit, attribution obligatoire)",
+     "access": "Fichiers JSON publics sur GitHub, intégration automatisée autorisée", "integrated": True,
+     "limits": "Compétitions et saisons choisies par StatsBomb ; pas de saison en cours",
+     "data": "Événements localisés, xG, compositions, résultats"},
+    {"id": "user_files", "name": "Vos fichiers", "url": None, "license": "Les vôtres", "access": "Import manuel (Data Center)",
+     "integrated": True, "limits": "—", "data": "Stats, événements, GPS (Catapult, STATSports, Polar, GPX, TCX, FIT…), vidéos"},
+    {"id": "fbref", "name": "FBref", "url": "https://fbref.com", "license": "Conditions Sports Reference",
+     "access": "Pas d'API ; le scraping automatisé est restreint par leurs conditions : import manuel de tableaux exportés uniquement",
+     "integrated": False, "limits": "Usage manuel", "data": "Stats agrégées par saison/match"},
+    {"id": "understat", "name": "Understat", "url": "https://understat.com", "license": "Non précisée",
+     "access": "Pas d'API publique documentée : non intégré automatiquement", "integrated": False, "limits": "—", "data": "xG par tir"},
+    {"id": "wikidata", "name": "Wikidata", "url": "https://www.wikidata.org", "license": "CC0",
+     "access": "API SPARQL publique gratuite", "integrated": False, "limits": "Données biographiques, pas de statistiques de match",
+     "data": "Date de naissance, nationalité, clubs successifs"},
+    {"id": "api_football", "name": "API-Football", "url": "https://www.api-football.com", "license": "Commerciale",
+     "access": "Freemium : 100 requêtes/jour gratuites, au-delà payant (non gratuit au sens strict)", "integrated": False,
+     "limits": "Quota quotidien", "data": "Résultats, compositions, stats"},
+]
+
+
+@router.get("/sources")
+def sources(db: Session = Depends(get_db)):
+    usage: dict[str, dict] = {}
+    for f in db.scalars(select(ImportedFile)):
+        key = "statsbomb_open" if f.source == "StatsBomb Open Data" else "user_files"
+        u = usage.setdefault(key, {"files": 0, "first": None, "last": None})
+        u["files"] += 1
+        u["first"] = min(filter(None, [u["first"], f.uploaded_at]), default=None)
+        u["last"] = max(filter(None, [u["last"], f.uploaded_at]), default=None)
+    return _ok([{**s, "usage": usage.get(s["id"])} for s in SOURCES])

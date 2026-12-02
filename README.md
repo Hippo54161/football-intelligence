@@ -74,3 +74,23 @@ Video Intelligence, Player Comparison, Development, Scouting Report.
 | Exports : rapport PDF, comparaison PDF/Excel/CSV, scouting PDF/Excel, historique CSV/Excel, cartes en SVG | `reports.py`, `player_routes.py` | Fait, testé (sauf le SVG, vérifié à l'écran) |
 | Rôles d'accès viewer / analyst / admin | `FI_API_KEYS='{"cle": "analyst"}'` | Fait, testé (fonction de droits). Pas encore de comptes utilisateurs ni d'isolation par club. |
 | Migration de schéma | `db._add_missing_columns` | Ajout de colonnes uniquement ; utiliser Alembic en production. |
+
+## AI Football Analyst (gratuit, local)
+
+Onglet « AI Football Analyst ». Une question en français devient une opération analytique sur vos données ; **chaque chiffre vient du moteur de calcul**, jamais d'un modèle de langage.
+
+| Couche | Technologie | Licence | Coût |
+|---|---|---|---|
+| Analyse de la question (toujours active) | Règles déterministes (`frontend/src/analyst/intents.ts`) | — | gratuit |
+| Exécution | Moteur Python dans le navigateur (Pyodide) | MPL-2.0 | gratuit |
+| Modèle local optionnel | WebLLM + Qwen2.5 0.5B / 1.5B / 7B Instruct (WebGPU) | Apache-2.0 | gratuit, téléchargé une fois |
+| Modèle local optionnel (alternative) | Ollama sur votre machine (`OLLAMA_ORIGINS=<url du site>`) | MIT | gratuit |
+| Rédaction / vidéo Claude (onglet Assistant IA) | API Anthropic, votre clé | commerciale | **payant, optionnel** |
+
+Qwen2.5-3B est exclu volontairement (licence Qwen Research, usage non commercial). Le modèle est choisi selon WebGPU, la mémoire et l'espace de stockage disponibles ; sans WebGPU, le mode règles reste pleinement fonctionnel. Le modèle sert uniquement à (1) reformuler une question ambiguë en plan JSON validé, (2) rédiger une interprétation à partir des faits calculés ; une interprétation contenant un nombre absent des faits est rejetée.
+
+Questions reconnues : heatmap, pressing, récupérations, passes, tirs, actions défensives (avec « N derniers matchs » et « 1re / 2e mi-temps »), comparaison de joueurs, profil / radar, évolution, physique (joueur ou club), points faibles et profil d'un club, schéma tactique (positions moyennes réelles, marquées « reconstruit » quand agrégées), rapport de scouting.
+
+Registre des sources (`GET /api/sources`, affiché dans l'onglet) : StatsBomb Open Data (intégré, attribution obligatoire), vos fichiers (intégré), FBref (import manuel uniquement : pas d'API, scraping restreint), Understat (non intégré : pas d'API publique documentée), Wikidata (CC0, non intégré), API-Football (freemium, 100 requêtes/jour : non intégré car non gratuit au sens strict).
+
+Tests : `cd backend && python -m pytest -q` · `cd frontend && npm test` (analyseur de questions).

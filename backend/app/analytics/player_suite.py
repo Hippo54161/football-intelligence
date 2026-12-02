@@ -173,19 +173,24 @@ def build_report(db: Session, pid: int, season: str | None = None) -> dict:
 
     # 1. presentation
     say("1. Présentation", "observed",
-        f"{ident['name']}, {ident['age'] if ident['age'] else 'âge non renseigné'} ans, {ident['position'] or 'poste non renseigné'} "
+        f"{ident['name']}, {str(ident['age']) + ' ans' if ident['age'] else 'âge non renseigné'}, {ident['position'] or 'poste non renseigné'} "
         f"({ROLE_LABELS.get(rt.get('role'), '—')}) à {ident['club'] or 'club inconnu'}. {ident['minutes']:.0f} minutes en "
-        f"{ident['appearances'] or '?'} apparitions sur la saison {base['season']}.",
+        f"{int(ident['appearances']) if ident['appearances'] else '?'} apparitions sur la saison {base['season']}.",
         [{"metric": "minutes", "value": ident["minutes"]}])
     for f in ("foot", "height_cm"):
         if not ident.get(f):
             say("1. Présentation", "observed", f"Donnée manquante : {'pied fort' if f == 'foot' else 'taille'}.", missing=True)
     # 2. statistical profile
-    if rt.get("available"):
+    if rt.get("available") and rt.get("overall") is None:
+        say("2. Profil statistique", "observed",
+            f"Note globale non calculable dans le référentiel {rt['role_label']} (couverture {rt['coverage']} % des "
+            f"compétences, population de comparaison : {rt['pool_basis']}).", missing=True)
+    if rt.get("available") and rt.get("overall") is not None:
         say("2. Profil statistique", "calculated",
             f"Note globale {rt['overall']}/100 dans le référentiel {rt['role_label']} (couverture {rt['coverage']} % des "
             f"compétences), classement {rt['rank'] or 'n/c'}/{rt['ranked_n']} parmi les joueurs comparables ({rt['pool_basis']}).",
             [{"metric": "overall", "value": rt["overall"]}])
+    if rt.get("available"):
         for c in rt["competences"]:
             if c["score"] is None:
                 say("2. Profil statistique", "observed", f"{c['competence']} : non évaluable — {c['note']}", missing=True)

@@ -41,6 +41,7 @@ class Filters:
     minute_from: int | None = None
     minute_to: int | None = None
     phase: str | None = None  # offensive | defensive
+    match_ids: tuple | None = None  # restrict to these matches (e.g. last N)
 
 
 def succeeded(e) -> bool | None:
@@ -96,6 +97,8 @@ def load_events(db: Session, f: Filters, player_id: int | None = None, club_id: 
         q = q.where(Event.club_id == club_id)
     if f.match_id:
         q = q.where(Event.match_id == f.match_id)
+    if f.match_ids:
+        q = q.where(Event.match_id.in_(f.match_ids))
     if f.season:
         q = q.join(Match, Match.id == Event.match_id).where(Match.season == f.season)
     if f.period:
@@ -152,6 +155,8 @@ def heatmaps(evs: list[Event]) -> dict:
         "passes": ("Origine des passes", lambda e: e.event_type == "pass"),
         "defensive": ("Interventions défensives", lambda e: e.event_type in DEFENSIVE),
         "offensive": ("Actions offensives", lambda e: e.event_type in ON_BALL and e.event_type != "ball_receipt"),
+        "pressing": ("Pressings", lambda e: e.event_type == "pressure"),
+        "recoveries": ("Récupérations (récup., interceptions, tacles gagnés)", lambda e: _won_ball(e)),
     }
     out = {}
     for key, (label, pred) in layers.items():
@@ -562,7 +567,7 @@ def player_maps(db: Session, player_id: int, f: Filters) -> dict:
     minutes, notes = minutes_in_scope(db, player_id, f, match_ids)
     club_id = player.club_id if player else None
     team = load_events(db, Filters(season=f.season, match_id=f.match_id, period=f.period, minute_from=f.minute_from,
-                                   minute_to=f.minute_to), club_id=club_id) if club_id else []
+                                   minute_to=f.minute_to, match_ids=f.match_ids), club_id=club_id) if club_id else []
     seq = team_sequence(db, match_ids, club_id)
     return {
         "available": True, "filters": f.__dict__, "events": len(evs), "matches": len(match_ids), "minutes": round(minutes),

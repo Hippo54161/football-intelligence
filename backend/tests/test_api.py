@@ -100,3 +100,19 @@ def test_threshold_recompute_and_delete(ctx):
     r = c.delete(f"/api/files/{fid}").json()
     assert r["rows_removed"]["gps_sessions"] == 1
     assert all(f["id"] != fid for f in c.get("/api/files").json()["files"])
+
+
+def test_analyst_endpoints(ctx):
+    c, info, clubs, players = ctx
+    pid = players[info["gps_players"][0]]
+    m = c.get(f"/api/players/{pid}/maps?last_n=3").json()
+    assert m["available"] and m["matches"] <= 3 and m["last_n"]["requested"] == 3
+    assert {"pressing", "recoveries"} <= set(m["heatmaps"]["layers"])
+    full = c.get(f"/api/players/{pid}/maps").json()
+    assert full["matches"] >= m["matches"] and full["events"] >= m["events"]
+    s = c.get(f"/api/clubs/{clubs['FC Aurore']}/shape").json()
+    assert s["available"] and 0 < len(s["nodes"]) <= 11 and s["provenance"] == "aggregated"
+    assert all(0 <= n["x"] <= 100 and 0 <= n["y"] <= 100 and n["n"] >= 5 for n in s["nodes"])
+    src = {x["id"]: x for x in c.get("/api/sources").json()}
+    assert src["statsbomb_open"]["integrated"] and not src["api_football"]["integrated"]
+    assert "Freemium" in src["api_football"]["access"] and src["user_files"]["usage"]["files"] > 0

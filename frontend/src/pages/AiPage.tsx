@@ -21,6 +21,7 @@ export default function AiPage() {
           <li><b>Compétences non évaluables par les statistiques</b> (appels, placement, jeu dos au but, couverture…) : estimées à partir de la vidéo, affichées à part de la note statistique.</li>
           <li><b>Rapport rédigé</b> : onglet « Scouting Report » d'un joueur.</li>
         </ul>
+        <p className="small warn">Seule la mise à jour StatsBomb est gratuite. Les fonctions Claude (vidéo, rapport rédigé) sont optionnelles et facturées à l'usage par Anthropic sur votre clé ; l'analyse gratuite et locale se trouve dans « AI Football Analyst ».</p>
         <p className="muted small">L'IA ne voit que ce que vous lui envoyez (images et faits calculés). Tout résultat IA est étiqueté « IA » et peut être validé ou rejeté.</p>
       </Card>
       <StatsBombUpdater />
@@ -35,7 +36,7 @@ function ApiKey({ onChange }: { onChange: (k: boolean) => void }) {
   const [busy, setBusy] = useState(false)
   const k = getAnthropicKey()
   return (
-    <Card title="Clé API Claude">
+    <Card title="Clé API Claude (optionnel, payant)">
       <p className="small">{k ? <>Clé enregistrée : <code>{k.slice(0, 10)}…{k.slice(-4)}</code></> : 'Aucune clé enregistrée.'}</p>
       <div className="key-row"><input id="ai-key" type="password" placeholder="sk-ant-…" value={draft} onChange={(e) => setDraft(e.target.value)} />
         <button className="btn sm" disabled={!draft} onClick={() => { setAnthropicKey(draft); setDraft(''); onChange(true); setMsg('Clé enregistrée dans ce navigateur.') }}>Enregistrer</button></div>

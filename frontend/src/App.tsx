@@ -3,24 +3,27 @@ import { api, fmt, type Any } from './api'
 import { backupWorkspace, onEngineStatus, restoreWorkspace, saveBlob, startEngine, wipeWorkspace, type EngineStatus } from './engine'
 import ClubPage from './pages/ClubPage'
 import AiPage from './pages/AiPage'
+import AnalystPage from './pages/AnalystPage'
 import DataCenter from './pages/DataCenter'
 import PlayerPage from './pages/PlayerPage'
 import ScoutingPage from './pages/ScoutingPage'
 import { Card } from './ui'
 
-type Tab = 'home' | 'club' | 'player' | 'scouting' | 'data' | 'ai'
+type Tab = 'home' | 'club' | 'player' | 'scouting' | 'data' | 'analyst' | 'ai'
 const ICONS: Record<Tab, string> = {
   home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   club: 'M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z',
   player: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0',
   scouting: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 17l-4.3-4.3',
+  analyst: 'M4 5h16v11H8l-4 4zM8 13V10M12 13V8M16 13v-2',
   ai: 'M12 2l2.4 5.6L20 10l-5.6 2.4L12 18l-2.4-5.6L4 10l5.6-2.4z M19 15l1 2 2 1-2 1-1 2-1-2-2-1 2-1z',
   data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
 }
 const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: 'home', label: 'Accueil', hint: 'Vue d\'ensemble' }, { id: 'club', label: 'Club Intelligence', hint: 'Performance collective' },
   { id: 'player', label: 'Player Intelligence', hint: 'Performance individuelle' }, { id: 'scouting', label: 'Scouting', hint: 'Recrutement' },
-  { id: 'data', label: 'Data Center', hint: 'Imports & sources' }, { id: 'ai', label: 'Assistant IA', hint: 'Mises à jour, vidéo, rapports' },
+  { id: 'data', label: 'Data Center', hint: 'Imports & sources' }, { id: 'analyst', label: 'AI Football Analyst', hint: 'Questions → analyses (gratuit, local)' },
+  { id: 'ai', label: 'Assistant IA', hint: 'StatsBomb gratuit · Claude optionnel (payant)' },
 ]
 
 function Storage() {
@@ -72,12 +75,14 @@ function Icon({ d }: { d: string }) {
 }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>((location.hash.slice(1) as Tab) || 'home')
+  const fromHash = (): Tab => (TABS.some((t) => t.id === location.hash.slice(1)) ? (location.hash.slice(1) as Tab) : 'home')
+  const [tab, setTab] = useState<Tab>(fromHash)
   const [clubId, setClubId] = useState<number | null>(null)
   const [playerId, setPlayerId] = useState<number | null>(null)
   const [open, setOpen] = useState(false)
   const [engine, setEngine] = useState<EngineStatus | null>(null)
   useEffect(() => { location.hash = tab }, [tab])
+  useEffect(() => { const h = () => setTab(fromHash()); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h) }, [])
   useEffect(() => { const off = onEngineStatus(setEngine); startEngine(); return off }, [])
 
   const go = (t: Tab) => { setTab(t); setOpen(false); window.scrollTo(0, 0) }
@@ -112,6 +117,7 @@ export default function App() {
         {tab === 'player' && <PlayerPage playerId={playerId} setPlayerId={setPlayerId} openClub={openClub} />}
         {tab === 'scouting' && <ScoutingPage openPlayer={openPlayer} />}
         {tab === 'data' && <DataCenter />}
+        {tab === 'analyst' && <AnalystPage />}
         {tab === 'ai' && <AiPage />}
       </main>
     </div>
@@ -162,7 +168,9 @@ function Home({ go }: { go: (t: Tab) => void }) {
           <tr><td>GPS & Performance Tracking</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">OpenField-like, résumés STATSports-like, Polar, GPX, TCX, FIT ; zones, sprints, acc/déc, ACWR, alertes</td></tr>
           <tr><td>Data Fusion Engine</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Synchronisation événements ↔ GPS par horodatage des coups d'envoi</td></tr>
           <tr><td>Video Intelligence</td><td><span className="badge s-partial">partiel</span></td><td className="small muted">Ingestion, chronologie manuelle. Vision par ordinateur : {health ? (health.video_runtime.opencv ? 'OpenCV présent' : 'non installée') : '…'}</td></tr>
-          <tr><td>Connecteurs (Opta, StatsBomb…)</td><td><span className="badge">préparés</span></td><td className="small muted">Nécessitent licences et clés API</td></tr>
+          <tr><td>StatsBomb Open Data</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Import gratuit de vrais matchs (Assistant IA)</td></tr>
+          <tr><td>AI Football Analyst</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Questions en français → analyses ; modèle local optionnel (WebGPU / Ollama)</td></tr>
+          <tr><td>Connecteurs (Opta, Wyscout…)</td><td><span className="badge">préparés</span></td><td className="small muted">Nécessitent licences et clés API</td></tr>
           <tr><td>Stockage</td><td><span className="badge s-processed">local</span></td><td className="small muted">Base de données et fichiers dans ce navigateur uniquement ; sauvegarde et restauration depuis la barre latérale</td></tr>
         </tbody></table>
       </Card>

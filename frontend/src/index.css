@@ -361,3 +361,14 @@ main { min-width: 0; }
 .ai-result { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .ai-est { margin-top: 4px; }
 code { font-size: 12px; background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
+
+/* AI Football Analyst */
+.chat { display: flex; flex-direction: column; gap: 14px; max-height: 70vh; overflow-y: auto; padding-right: 4px; margin: 8px 0; }
+.turn { display: flex; flex-direction: column; gap: 8px; }
+.turn-q { align-self: flex-end; max-width: 85%; background: var(--accent); color: #000; font-weight: 500; padding: 8px 12px; border-radius: 12px 12px 2px 12px; font-size: 13.5px; }
+.answer { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.block { background: var(--surface-1); border-radius: 10px; padding: 10px; }
+.block-t { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.interp { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.ask { display: flex; gap: 8px; }
+.ask input { flex: 1; min-width: 0; }
