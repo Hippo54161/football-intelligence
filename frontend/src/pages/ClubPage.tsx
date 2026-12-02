@@ -1,0 +1,182 @@
+import { useEffect, useState } from 'react'
+import { api, fmt, type Any } from '../api'
+import { GroupedBars, PassNetwork, SeriesLine } from '../charts'
+import { Card, Claims, Confidence, Empty, Exports, Limits, MetricTable, Stat } from '../ui'
+
+export default function ClubPage({ clubId, setClubId, openPlayer }: { clubId: number | null; setClubId: (id: number) => void; openPlayer: (id: number) => void }) {
+  const [clubs, setClubs] = useState<Any[]>([])
+  const [seasons, setSeasons] = useState<string[]>([])
+  const [season, setSeason] = useState<string>('')
+  const [r, setR] = useState<Any | null>(null)
+  const [err, setErr] = useState('')
+  const [fusion, setFusion] = useState<Any | null>(null)
+
+  useEffect(() => { api.get('/clubs').then(setClubs); api.get('/seasons').then(setSeasons) }, [])
+  useEffect(() => {
+    if (!clubId) return
+    setR(null); setErr('')
+    api.get(`/clubs/${clubId}/analysis${season ? `?season=${season}` : ''}`).then(setR).catch((e) => setErr(String(e)))
+    api.get(`/fusion/club/${clubId}`).then(setFusion)
+  }, [clubId, season])
+
+  return (
+    <div>
+      <div className="toolbar">
+        <select value={clubId ?? ''} onChange={(e) => setClubId(+e.target.value)}>
+          <option value="" disabled>Choisir un club…</option>
+          {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <select value={season} onChange={(e) => setSeason(e.target.value)}>
+          <option value="">Saison la plus récente</option>{seasons.map((s) => <option key={s}>{s}</option>)}
+        </select>
+        {r && <Exports kind="club" id={r.identity.id} season={r.season} />}
+      </div>
+      {!clubId && <Empty>Sélectionnez un club pour lancer l'analyse collective.</Empty>}
+      {err && <div className="error">{err}</div>}
+      {clubId && !r && !err && <div className="loading">Analyse en cours…</div>}
+      {r && <ClubReport r={r} fusion={fusion} openPlayer={openPlayer} clubs={clubs} />}
+    </div>
+  )
+}
+
+function ClubReport({ r, fusion, openPlayer, clubs }: { r: Any; fusion: Any; openPlayer: (id: number) => void; clubs: Any[] }) {
+  const id = r.identity
+  const rec = id.record
+  return (
+    <div className="grid">
+      <Card title={`${id.name} — ${r.season}`} span={2}>
+        <div className="stats">
+          <Stat label="Classement" value={id.rank ? `${id.rank}e / ${id.teams_in_table}` : '—'} sub={`${id.points} pts`} />
+          <Stat label="Bilan" value={`${rec.won}V ${rec.drawn}N ${rec.lost}D`} sub={`${rec.gf} buts pour, ${rec.ga} contre`} />
+          <Stat label="Domicile" value={`${id.home.points} pts`} sub={`${id.home.won}V ${id.home.drawn}N ${id.home.lost}D`} />
+          <Stat label="Extérieur" value={`${id.away.points} pts`} sub={`${id.away.won}V ${id.away.drawn}N ${id.away.lost}D`} />
+          <Stat label="Entraîneur" value={<span className="small">{id.coach ?? '—'}</span>} sub={id.league} />
+        </div>
+      </Card>
+      <Card title="Indice de confiance"><Confidence c={r.confidence} /></Card>
+
+      <Card title="Analyse offensive" span={2}><MetricTable rows={r.offense.metrics} showMean /><Claims items={r.offense.claims} /></Card>
+      <Card title="Analyse défensive"><MetricTable rows={r.defense.metrics} showMean /><Claims items={r.defense.claims} /></Card>
+
+      <Card title="Forme : points par match (moyenne glissante sur 5 matchs)" span={2}>
+        <SeriesLine data={r.trends.matches} x="date" y="points_roll5" name="Points / match (5 derniers)" refY={1.4} />
+        <Claims items={r.trends.claims} />
+      </Card>
+      <Card title="Forces et faiblesses">
+        <h4 className="good-t">Forces (≥ p75)</h4>
+        {r.strengths.length ? r.strengths.map((m: Any) => <div key={m.key} className="small">▲ {m.label} — p{fmt(m.percentile, 0)}</div>) : <div className="muted small">Aucun indicateur ≥ p75</div>}
+        <h4 className="bad-t">Faiblesses (≤ p25)</h4>
+        {r.weaknesses.length ? r.weaknesses.map((m: Any) => <div key={m.key} className="small">▼ {m.label} — p{fmt(m.percentile, 0)}</div>) : <div className="muted small">Aucun indicateur ≤ p25</div>}
+      </Card>
+
+      <Card title="Analyse tactique">
+        {r.tactical.formations.map((f: Any) => <div key={f.formation} className="small">Système {f.formation} : {f.matches} match(s)</div>)}
+        <Claims items={r.tactical.claims} />
+        <Limits items={r.tactical.unavailable} />
+      </Card>
+      <Card title="Réseau de passes (données d'événements)" span={2}>
+        {r.tactical.pass_network.available ? <><PassNetwork net={r.tactical.pass_network} /><div className="muted small">{r.tactical.pass_network.method}</div></>
+          : <Empty>{r.tactical.pass_network.reason}</Empty>}
+      </Card>
+
+      <Card title="Effectif" span={3}>
+        <Squad s={r.squad} openPlayer={openPlayer} />
+      </Card>
+
+      <Card title="Physique collectif (GPS)" span={2}>
+        {r.physical.available ? <Physical p={r.physical} /> : <Empty>{r.physical.reason}</Empty>}
+      </Card>
+      <Card title="Comparaison avec les concurrents">
+        <table className="tbl"><thead><tr><th>Indicateur</th><th className="num">Club</th><th className="num">Ligue</th><th className="num">Top 3</th></tr></thead>
+          <tbody>{r.comparison.metrics.map((m: Any) => <tr key={m.key}><td>{m.label}</td><td className="num">{fmt(m.club)}</td><td className="num muted">{fmt(m.league_mean)}</td><td className="num muted">{fmt(m.top3_mean)}</td></tr>)}</tbody></table>
+      </Card>
+
+      <Card title="Classement du championnat (calculé à partir des matchs importés)" span={2}>
+        <table className="tbl"><thead><tr><th>#</th><th>Club</th><th className="num">J</th><th className="num">V</th><th className="num">N</th><th className="num">D</th><th className="num">Diff</th><th className="num">Pts</th></tr></thead>
+          <tbody>{r.league_table.map((t: Any) => <tr key={t.club_id} className={t.club_id === id.id ? 'hl' : ''}><td>{t.rank}</td><td>{t.club}</td><td className="num">{t.played}</td><td className="num">{t.won}</td><td className="num">{t.drawn}</td><td className="num">{t.lost}</td><td className="num">{t.gd}</td><td className="num"><b>{t.pts}</b></td></tr>)}</tbody></table>
+      </Card>
+      <Card title="Recommandations">
+        <Claims items={r.recommendations} />
+        <Predict clubId={id.id} clubs={clubs} />
+      </Card>
+
+      <Card title="Fusion : style de jeu × intensité physique" span={2}>
+        {fusion?.correlations?.length ? <Claims items={fusion.correlations.map((c: Any) => c.claim)} /> : <Empty>Corrélations non calculées.</Empty>}
+        <Limits items={fusion?.limits} />
+      </Card>
+      <Card title="Limites méthodologiques"><Limits items={r.limits} /></Card>
+    </div>
+  )
+}
+
+function Squad({ s, openPlayer }: { s: Any; openPlayer: (id: number) => void }) {
+  if (!s.players?.length) return <Empty>{s.note ?? 'Aucune statistique individuelle.'}</Empty>
+  const tag = (pid: number) => [
+    s.key_players.includes(pid) && <span key="k" className="tag t1">Indispensable</span>,
+    s.top_performers.includes(pid) && <span key="t" className="tag t2">Top performance</span>,
+    s.progressing.includes(pid) && <span key="p" className="tag t3">En progression</span>,
+    s.declining?.includes(pid) && <span key="d" className="tag t4">En baisse</span>,
+    s.struggling.includes(pid) && <span key="s" className="tag t4">En difficulté</span>,
+  ]
+  return (
+    <>
+      <div className="stats">{Object.entries(s.depth).map(([g, d]: Any) => (
+        <Stat key={g} label={`Profondeur ${g}`} value={`${d.regulars} réguliers`} sub={`${d.players} joueurs · percentile moyen ${fmt(d.avg_percentile, 0)}`} />
+      ))}</div>
+      <table className="tbl">
+        <thead><tr><th>Joueur</th><th>Poste</th><th className="num">Âge</th><th className="num">Minutes</th><th className="num">% temps</th><th className="num">Buts</th><th className="num">PD</th><th className="num">xG+xA /90</th><th>Percentile profil</th><th /></tr></thead>
+        <tbody>{s.players.map((p: Any) => (
+          <tr key={p.player_id} className="click" onClick={() => openPlayer(p.player_id)}>
+            <td><b>{p.name}</b></td><td>{p.position}</td><td className="num">{fmt(p.age)}</td><td className="num">{fmt(p.minutes)}</td>
+            <td className="num">{fmt(p.minutes_share, 0)}</td><td className="num">{fmt(p.goals)}</td><td className="num">{fmt(p.assists)}</td>
+            <td className="num">{fmt(p.xg_xa_p90)}</td><td>{p.profile_percentile !== null ? `p${fmt(p.profile_percentile, 0)}` : '—'}</td><td>{tag(p.player_id)}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+      <div className="muted small">{s.method} Cliquez sur un joueur pour ouvrir son dossier individuel.</div>
+    </>
+  )
+}
+
+function Physical({ p }: { p: Any }) {
+  const rows = Object.entries(p.match_by_position).map(([g, v]: Any) => ({ label: g, total: v.total_distance_m, hsr: v.hsr_distance_m }))
+  return (
+    <>
+      <div className="stats">
+        {Object.entries(p.by_type).map(([t, v]: Any) => <Stat key={t} label={t === 'match' ? 'Matchs' : t === 'training' ? 'Entraînements' : t} value={`${fmt(v.total_distance_m, 0)} m`} sub={`${v.sessions} séances · HSR ${fmt(v.hsr_distance_m, 0)} m`} />)}
+        {p.starters && <Stat label="Titulaires (≥ 60 min)" value={`${fmt(p.starters.total_distance_m, 0)} m`} sub={`${p.starters.sessions} séances`} />}
+        {p.substitutes && <Stat label="Remplaçants" value={`${fmt(p.substitutes.total_distance_m, 0)} m`} sub={`${p.substitutes.sessions} séances`} />}
+      </div>
+      {rows.length > 0 && <><h4>Distance moyenne par poste en match</h4><GroupedBars data={rows} keys={[{ key: 'total', name: 'Distance totale (m)' }]} />
+        <GroupedBars data={rows} keys={[{ key: 'hsr', name: 'Haute intensité (m)' }]} /></>}
+      <div className="muted small">{p.note}</div>
+    </>
+  )
+}
+
+function Predict({ clubId, clubs }: { clubId: number; clubs: Any[] }) {
+  const [opp, setOpp] = useState<number | ''>('')
+  const [p, setP] = useState<Any | null>(null)
+  const [err, setErr] = useState('')
+  const run = () => api.get(`/predict?home=${clubId}&away=${opp}`).then(setP).catch((e) => setErr(String(e)))
+  return (
+    <div className="predict">
+      <h4>Probabilités de résultat (domicile)</h4>
+      <div className="form-row">
+        <select value={opp} onChange={(e) => setOpp(+e.target.value)}><option value="">Adversaire…</option>
+          {clubs.filter((c) => c.id !== clubId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <button className="btn sm" disabled={!opp} onClick={run}>Estimer</button>
+      </div>
+      {err && <div className="error">{err}</div>}
+      {p && <>
+        <div className="probs">
+          <div><b>{fmt(p.probabilities.home_win, 0)} %</b><span>Victoire</span><em>{p.interval_90.home_win.join('–')} %</em></div>
+          <div><b>{fmt(p.probabilities.draw, 0)} %</b><span>Nul</span><em>{p.interval_90.draw.join('–')} %</em></div>
+          <div><b>{fmt(p.probabilities.away_win, 0)} %</b><span>Défaite</span><em>{p.interval_90.away_win.join('–')} %</em></div>
+        </div>
+        <div className="small">Scores les plus probables : {p.top_scores.slice(0, 4).map((s: Any) => `${s.score} (${fmt(s.probability, 1)} %)`).join(' · ')}</div>
+        <div className="muted small">{p.method} {p.data_used}. Hypothèses : {p.assumptions.join(' ; ')}. {p.limits}</div>
+      </>}
+    </div>
+  )
+}

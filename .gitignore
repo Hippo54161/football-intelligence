@@ -1,0 +1,22 @@
+# environments & builds
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+frontend/dist/
+backend/static/
+*.tsbuildinfo
+
+# local data (databases, imported files, generated demo) — never committed
+backend/data/
+backend/data_backup_*/
+backend/demo_data/
+
+# secrets
+.env
+.env.*
+*.pem
+
+# editor / tooling
+.DS_Store
+.claude/

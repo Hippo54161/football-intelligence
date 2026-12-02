@@ -1,0 +1,279 @@
+"""Player Intelligence API: maps, ratings, development, comparison, report, clips, scouting fit, provenance."""
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import video as video_engine
+from .analytics.events_engine import Filters, player_maps, public_xt, train_xt
+from .analytics.player_suite import build_report, compare, llm_rewrite, similar_to_reference, tactical_fit
+from .analytics.ratings import ROLE_COMPETENCES, ROLE_LABELS, compare_periods, ratings, timeline
+from .db import get_db
+from .models import Event, GpsSession, ImportedFile, Player, PlayerStat, VideoAsset, VideoTag
+from .reports import table_export, written_report_pdf
+
+router = APIRouter(prefix="/api")
+
+
+def _ok(o):
+    from .main import clean
+    return JSONResponse(clean(o))
+
+
+def _player(db: Session, pid: int) -> Player:
+    p = db.get(Player, pid)
+    if not p:
+        raise HTTPException(404, "Joueur inconnu")
+    return p
+
+
+@router.get("/players/{pid}/maps")
+def maps(pid: int, season: str | None = None, match_id: int | None = None, period: int | None = None,
+         minute_from: int | None = None, minute_to: int | None = None, phase: str | None = None, db: Session = Depends(get_db)):
+    _player(db, pid)
+    if phase not in (None, "", "offensive", "defensive"):
+        raise HTTPException(400, "phase doit valoir offensive ou defensive")
+    if minute_from is not None and minute_to is not None and minute_from > minute_to:
+        raise HTTPException(400, "minute_from doit être ≤ minute_to")
+    return _ok(player_maps(db, pid, Filters(season or None, match_id, period, minute_from, minute_to, phase or None)))
+
+
+@router.get("/players/{pid}/matches")
+def player_matches(pid: int, db: Session = Depends(get_db)):
+    rows = db.scalars(select(PlayerStat).where(PlayerStat.player_id == pid, PlayerStat.granularity == "match").order_by(PlayerStat.date))
+    return _ok([{"match_id": r.match_id, "date": r.date, "opponent": r.opponent, "venue": r.venue, "season": r.season,
+                 "competition": r.competition, "minutes": (r.stats or {}).get("minutes")} for r in rows])
+
+
+@router.get("/players/{pid}/ratings")
+def player_ratings(pid: int, season: str | None = None, min_minutes: float = 450, db: Session = Depends(get_db)):
+    _player(db, pid)
+    return _ok(ratings(db, pid, season, min_minutes))
+
+
+@router.get("/ratings/roles")
+def roles():
+    return {r: {"label": ROLE_LABELS[r], "competences": list(c)} for r, c in ROLE_COMPETENCES.items()}
+
+
+@router.get("/players/{pid}/timeline")
+def player_timeline(pid: int, db: Session = Depends(get_db)):
+    _player(db, pid)
+    return _ok(timeline(db, pid))
+
+
+@router.get("/players/{pid}/compare-periods")
+def periods(pid: int, a_from: str, a_to: str, b_from: str, b_to: str, db: Session = Depends(get_db)):
+    _player(db, pid)
+    try:
+        for d in (a_from, a_to, b_from, b_to):
+            datetime.fromisoformat(d)
+    except ValueError as e:
+        raise HTTPException(400, "Dates au format AAAA-MM-JJ attendues") from e
+    return _ok(compare_periods(db, pid, (a_from, a_to), (b_from, b_to)))
+
+
+@router.get("/players-compare")
+def players_compare(ids: str, season: str | None = None, min_minutes: float = 450, db: Session = Depends(get_db)):
+    pids = [int(x) for x in ids.split(",") if x.strip().isdigit()]
+    if len(pids) < 2:
+        raise HTTPException(400, "Sélectionnez au moins deux joueurs")
+    return _ok(compare(db, pids, season, min_minutes))
+
+
+@router.get("/players/{pid}/report")
+def report(pid: int, season: str | None = None, db: Session = Depends(get_db)):
+    _player(db, pid)
+    try:
+        return _ok(build_report(db, pid, season))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@router.post("/players/{pid}/report/ai")
+def report_ai(pid: int, season: str | None = None, db: Session = Depends(get_db)):
+    rep = build_report(db, pid, season)
+    return _ok(llm_rewrite(rep))
+
+
+@router.get("/players/{pid}/provenance")
+def provenance(pid: int, db: Session = Depends(get_db)):
+    """Where every block of the player file comes from: source, collection date, sample size, completeness."""
+    _player(db, pid)
+    stat_lines = list(db.scalars(select(PlayerStat).where(PlayerStat.player_id == pid)))
+    ev_count = db.query(Event).filter(Event.player_id == pid).count()
+    sessions = list(db.scalars(select(GpsSession).where(GpsSession.player_id == pid)))
+    file_ids = {s.source_file_id for s in stat_lines} | {s.source_file_id for s in sessions}
+    file_ids |= {e for (e,) in db.query(Event.source_file_id).filter(Event.player_id == pid).distinct()}
+    files = {f.id: f for f in db.scalars(select(ImportedFile).where(ImportedFile.id.in_([i for i in file_ids if i])))}
+    keys = set().union(*[set((s.stats or {}).keys()) for s in stat_lines]) if stat_lines else set()
+    expected = {"minutes", "goals", "assists", "xg", "xa", "shots", "shots_on_target", "key_passes", "passes_completed",
+                "passes_attempted", "progressive_passes", "tackles", "interceptions", "duels", "aerials"}
+    return _ok({
+        "statistics": {"lines": len(stat_lines), "matches": sum(1 for s in stat_lines if s.granularity == "match"),
+                       "minutes": sum((s.stats or {}).get("minutes") or 0 for s in stat_lines if s.granularity == "match"),
+                       "completeness_pct": round(len(keys & expected) / len(expected) * 100),
+                       "missing_fields": sorted(expected - keys)},
+        "events": {"count": ev_count}, "gps": {"sessions": len(sessions), "vendors": sorted({s.vendor for s in sessions})},
+        "sources": [{"file_id": f.id, "filename": f.filename, "source": f.source, "reliability": f.source_reliability,
+                     "imported_at": f.uploaded_at, "category": f.category,
+                     "data_class": {"provider": "api", "synthetic": "fictive"}.get(f.source_reliability, "measured")}
+                    for f in files.values()],
+        "legend": {"measured": "Mesuré (fichier importé)", "api": "Fourni par une API", "calculated": "Calculé par la plateforme",
+                   "estimated": "Estimé (approximation documentée)", "ai_generated": "Généré par IA", "fictive": "Donnée fictive (démo)"},
+    })
+
+
+# ------------------------------------------------------------------ video clip library
+@router.get("/players/{pid}/clips")
+def player_clips(pid: int, stat_key: str | None = None, category: str | None = None, validated: str | None = None,
+                 db: Session = Depends(get_db)):
+    q = select(VideoTag).where(VideoTag.player_id == pid)
+    if stat_key:
+        q = q.where(VideoTag.stat_key == stat_key)
+    if category:
+        q = q.where(VideoTag.action_type == category)
+    if validated == "pending":
+        q = q.where(VideoTag.validated.is_(None))
+    elif validated in ("true", "false"):
+        q = q.where(VideoTag.validated.is_(validated == "true"))
+    vids = {v.id: v for v in db.scalars(select(VideoAsset))}
+    return _ok([{"id": t.id, "video_id": t.video_id, "video": vids[t.video_id].title if t.video_id in vids else None,
+                 "playable": bool(vids.get(t.video_id) and vids[t.video_id].stored_path),
+                 "start_s": t.timestamp_s, "end_s": t.end_s, "category": t.action_type, "stat_key": t.stat_key,
+                 "description": t.description, "match_id": t.match_id, "event_id": t.event_id, "origin": t.origin,
+                 "confidence": t.confidence, "validated": t.validated} for t in db.scalars(q.order_by(VideoTag.timestamp_s))])
+
+
+class BuildClips(BaseModel):
+    player_id: int | None = None
+    before_s: float = 6
+    after_s: float = 4
+
+
+@router.post("/videos/{vid}/build-clips")
+def build_clips(vid: int, body: BuildClips, db: Session = Depends(get_db)):
+    v = db.get(VideoAsset, vid)
+    if not v:
+        raise HTTPException(404, "Vidéo inconnue")
+    res = video_engine.build_clips_from_events(db, v, body.player_id, body.before_s, body.after_s)
+    db.commit()
+    return res
+
+
+class TagReview(BaseModel):
+    validated: bool
+    category: str | None = None
+    description: str | None = None
+
+
+@router.put("/videos/tags/{tid}")
+def review_tag(tid: int, r: TagReview, db: Session = Depends(get_db)):
+    t = db.get(VideoTag, tid)
+    if not t:
+        raise HTTPException(404, "Séquence inconnue")
+    t.validated = r.validated
+    if r.category:
+        t.action_type = r.category
+    if r.description:
+        t.description = r.description
+    db.commit()
+    return {"id": tid, "validated": t.validated}
+
+
+@router.get("/videos/{vid}/file")
+def video_file(vid: int, db: Session = Depends(get_db)):
+    v = db.get(VideoAsset, vid)
+    if not v or not v.stored_path or not Path(v.stored_path).exists():
+        raise HTTPException(404, "Aucun fichier vidéo stocké pour cette entrée (un lien n'est pas téléchargé).")
+    return FileResponse(v.stored_path)  # supports HTTP range requests for seeking
+
+
+# ------------------------------------------------------------------ scouting
+class FitRequest(BaseModel):
+    club_id: int
+    role: str
+    priorities: dict[str, float] = {}
+    season: str | None = None
+    min_minutes: float = 600
+    age_max: int | None = None
+
+
+@router.post("/scouting/fit")
+def scouting_fit(r: FitRequest, db: Session = Depends(get_db)):
+    return _ok(tactical_fit(db, r.club_id, r.role, r.priorities, r.season, r.min_minutes, r.age_max))
+
+
+@router.get("/scouting/reference/{pid}")
+def scouting_reference(pid: int, season: str | None = None, min_minutes: float = 600, age_max: int | None = None,
+                       db: Session = Depends(get_db)):
+    return _ok(similar_to_reference(db, pid, season, min_minutes, age_max=age_max))
+
+
+@router.get("/xt")
+def xt_grid(db: Session = Depends(get_db)):
+    return _ok(public_xt(train_xt(db)))
+
+
+# ------------------------------------------------------------------ exports
+MIME = {"pdf": "application/pdf", "csv": "text/csv", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+
+
+def _file(data: bytes, name: str, fmt: str) -> Response:
+    return Response(data, media_type=MIME[fmt], headers={"Content-Disposition": f'attachment; filename="{name}.{fmt}"'})
+
+
+@router.get("/exports/player-report/{pid}")
+def export_written(pid: int, season: str | None = None, db: Session = Depends(get_db)):
+    from .main import clean
+    return _file(written_report_pdf(clean(build_report(db, pid, season))), f"rapport_joueur_{pid}", "pdf")
+
+
+@router.get("/exports/compare")
+def export_compare(ids: str, format: str = Query("pdf"), season: str | None = None, db: Session = Depends(get_db)):
+    if format not in MIME:
+        raise HTTPException(400, "Format : pdf, csv ou xlsx")
+    res = compare(db, [int(x) for x in ids.split(",") if x.strip().isdigit()], season)
+    ps = res["players"]
+    keys = list(ps[0]["per90"]) if ps else []
+    comps = sorted({c for p in ps for c in p["rating"]["competences"]})
+    rows = [["Note globale"] + [p["rating"]["overall"] for p in ps], ["Minutes"] + [p["minutes"] for p in ps],
+            ["Régularité"] + [p["regularity"] for p in ps], ["Progression"] + [p["progression"] for p in ps]]
+    rows += [[f"Note {c}"] + [p["rating"]["competences"].get(c) for p in ps] for c in comps]
+    rows += [[k] + [p["per90"][k] for p in ps] for k in keys]
+    rows += [[k] + [p["physical"][k] for p in ps] for k in (list(ps[0]["physical"]) if ps else [])]
+    return _file(table_export("Comparaison de joueurs", f"Saison {res['season']}", ["Indicateur"] + [p["name"] for p in ps], rows,
+                              res["warnings"], format), "comparaison_joueurs", format)
+
+
+@router.post("/exports/scouting")
+def export_scouting(r: FitRequest, format: str = Query("pdf"), db: Session = Depends(get_db)):
+    if format not in MIME:
+        raise HTTPException(400, "Format : pdf, csv ou xlsx")
+    res = tactical_fit(db, r.club_id, r.role, r.priorities, r.season, r.min_minutes, r.age_max)
+    comps = list(res.get("priorities", {}))
+    rows = [[x["name"], x["club"], x["age"], x["minutes"], x["fit"], x["coverage"]] + [x["competences"].get(c) for c in comps]
+            for x in res["results"]]
+    return _file(table_export(f"Rapport de scouting — {res['role_label']} pour {res['club']}", res["method"],
+                              ["Joueur", "Club", "Âge", "Min", "Adéquation", "Couverture %"] + comps, rows, res["limits"], format),
+                 "rapport_scouting", format)
+
+
+@router.get("/exports/history/{pid}")
+def export_history(pid: int, format: str = Query("csv"), db: Session = Depends(get_db)):
+    if format not in MIME:
+        raise HTTPException(400, "Format : pdf, csv ou xlsx")
+    tl = timeline(db, pid)
+    if not tl.get("available"):
+        raise HTTPException(422, "Aucun historique")
+    header = list(tl["matches"][0].keys())
+    rows = [[m[h] for h in header] for m in tl["matches"]]
+    p = _player(db, pid)
+    return _file(table_export(f"Historique des performances — {p.name}", "Match par match", header, rows, [tl["note"]], format),
+                 f"historique_{pid}", format)

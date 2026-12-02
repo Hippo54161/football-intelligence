@@ -1,0 +1,110 @@
+import type { ReactNode } from 'react'
+import { fmt, type Any } from './api'
+
+export function Card({ title, children, right, span }: { title?: string; children: ReactNode; right?: ReactNode; span?: number }) {
+  return (
+    <section className="card" style={{ gridColumn: `span ${(span ?? 1) * 4}` }}>
+      {(title || right) && <header className="card-h"><h3>{title}</h3>{right}</header>}
+      {children}
+    </section>
+  )
+}
+
+export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="stat">
+      <div className="stat-l">{label}</div>
+      <div className="stat-v">{value}</div>
+      {sub && <div className="stat-s">{sub}</div>}
+    </div>
+  )
+}
+
+const KIND_CLASS: Record<string, string> = {
+  observed: 'k-obs', calculated: 'k-calc', interpretation: 'k-int', hypothesis: 'k-hyp', prediction: 'k-pred',
+}
+
+export function Claims({ items }: { items?: Any[] }) {
+  if (!items?.length) return null
+  return (
+    <ul className="claims">
+      {items.map((c, i) => (
+        <li key={i}><span className={`kind ${KIND_CLASS[c.kind]}`}>{c.kind_label}</span>{c.text}</li>
+      ))}
+    </ul>
+  )
+}
+
+export function Confidence({ c }: { c?: Any }) {
+  if (!c) return null
+  const cls = c.score >= 75 ? 'good' : c.score >= 50 ? 'warn' : 'low'
+  return (
+    <div className="conf">
+      <div className={`conf-score ${cls}`}>
+        <span className="conf-n">{fmt(c.score, 0)}</span><span className="conf-d">/100</span>
+      </div>
+      <div className="conf-body">
+        <div className="conf-level">Indice de confiance {c.level}</div>
+        <div className="conf-comp">
+          {Object.entries(c.components as Record<string, number>).map(([k, v]) => (
+            <span key={k}>{LABELS[k] ?? k} <b>{fmt(v, 0)}</b></span>
+          ))}
+          <span>Fiabilité source <b>×{c.source_factor}</b></span>
+        </div>
+        {c.caps?.map((x: string) => <div key={x} className="conf-cap">⚠ {x}</div>)}
+      </div>
+    </div>
+  )
+}
+const LABELS: Record<string, string> = {
+  completeness: 'Complétude', sample: 'Échantillon', consistency: 'Cohérence', comparability: 'Comparabilité', method: 'Méthode',
+}
+
+export function PercentileBar({ p }: { p: number | null | undefined }) {
+  if (p === null || p === undefined) return <span className="muted">n/d</span>
+  return (
+    <span className="pbar" title={`Percentile ${fmt(p, 0)}`}>
+      <span className="pbar-track"><span className="pbar-fill" style={{ width: `${p}%` }} /></span>
+      <span className="pbar-n">{fmt(p, 0)}</span>
+    </span>
+  )
+}
+
+export function MetricTable({ rows, showMean }: { rows?: Any[]; showMean?: boolean }) {
+  if (!rows?.length) return <Empty>Aucune donnée pour cette section.</Empty>
+  return (
+    <table className="tbl">
+      <thead><tr><th>Indicateur</th><th className="num">Valeur</th>{showMean && <th className="num">Moy. ligue</th>}<th>Percentile</th></tr></thead>
+      <tbody>
+        {rows.map((m) => (
+          <tr key={m.key}>
+            <td>{m.label}{m.higher_is_better === false && <span className="muted"> (↓ mieux)</span>}</td>
+            <td className="num">{fmt(m.value)}</td>
+            {showMean && <td className="num muted">{fmt(m.league_mean)}</td>}
+            <td><PercentileBar p={m.percentile} /></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="empty">{children}</div>
+}
+
+export function Limits({ items }: { items?: string[] }) {
+  if (!items?.length) return null
+  return <ul className="limits">{items.map((l) => <li key={l}>{l}</li>)}</ul>
+}
+
+export function Exports({ kind, id, season }: { kind: string; id: number; season?: string | null }) {
+  const q = season ? `&season=${encodeURIComponent(season)}` : ''
+  return (
+    <div className="exports">
+      {['pdf', 'xlsx', 'csv', 'json'].map((f) => (
+        <a key={f} className="btn ghost" href={`/api/reports/${kind}/${id}?format=${f}${q}`}>{f.toUpperCase()}</a>
+      ))}
+    </div>
+  )
+}
