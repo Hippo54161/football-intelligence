@@ -9,8 +9,8 @@ MATCH = {"match_id": 1, "match_date": "2022-12-01", "home_score": 1, "away_score
          "away_team": {"away_team_name": "Beta", "managers": [{"name": "Coach B"}]}}
 
 
-def _ev(i, t, team, player, loc, minute=10, **kw):
-    return {"id": i, "type": {"name": t}, "team": {"name": team}, "player": {"name": player}, "period": 1,
+def _ev(i, t, team, player, loc, minute=10, period=1, **kw):
+    return {"id": i, "type": {"name": t}, "team": {"name": team}, "player": {"name": player}, "period": period,
             "minute": minute, "second": 0, "location": loc, "possession_team": {"name": team}, "duration": 1.0, **kw}
 
 
@@ -34,7 +34,9 @@ LINEUPS = [
 
 
 def test_convert_match_counts_and_coordinates():
-    out = convert_match(MATCH, EVENTS, LINEUPS, "Test Cup", "2022")
+    shootout = _ev("so1", "Shot", "Alpha", "A9", [108, 40], minute=121, period=5,
+                   shot={"statsbomb_xg": 0.78, "outcome": {"name": "Goal"}, "type": {"name": "Penalty"}})
+    out = convert_match(MATCH, EVENTS + [shootout], LINEUPS, "Test Cup", "2022")
     t = out["team"].set_index("Team")
     assert t.loc["Alpha", "Goals For"] == 1 and t.loc["Alpha", "xG"] == 0.4 and t.loc["Alpha", "Formation"] == "4-3-3"
     assert t.loc["Beta", "Shots Against"] == 1 and t.loc["Alpha", "Coach"] == "Coach A"

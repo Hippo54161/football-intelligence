@@ -68,6 +68,8 @@ def _in_box(x, y):
 
 def convert_match(match: dict, events: list[dict], lineups: list[dict], competition: str, season: str,
                   event_teams: set[str] | None = None) -> dict[str, pd.DataFrame]:
+    # Period 5 = penalty shoot-out: not part of the match statistics (goals, shots, minutes).
+    events = [e for e in events if e.get("period", 1) != 5]
     home, away = match["home_team"]["home_team_name"], match["away_team"]["away_team_name"]
     date = match["match_date"]
     managers = {home: ((match["home_team"].get("managers") or [{}])[0]).get("name"),
