@@ -341,3 +341,19 @@ main { min-width: 0; }
 .side-foot { display: flex; flex-direction: column; gap: 10px; }
 .access { gap: 6px; } .access b { color: var(--text-primary); }
 .key-row { display: flex; gap: 6px; } .key-row input { flex: 1; min-width: 0; padding: 6px 8px; }
+/* ---- in-browser engine: boot, storage, getting started ---- */
+.boot { min-height: 100vh; display: grid; place-items: center; padding: 24px max(16px, env(safe-area-inset-left, 0px)); background: var(--surface-0); }
+.boot-card { width: min(520px, 100%); background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 28px; display: flex; flex-direction: column; gap: 12px; }
+.boot-card h1 { font-size: 24px; }
+.boot-bar { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.boot-bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .4s ease; }
+.file-btn { text-align: center; cursor: pointer; }
+.btn.danger { color: var(--bad); }
+.btn.danger-solid { background: var(--bad); color: #fff; }
+.confirm { display: flex; flex-direction: column; gap: 6px; color: var(--text-secondary); }
+.start { justify-content: flex-start; gap: 10px; }
+.start h2 { font-size: 22px; margin: 0; }
+.steps { margin: 0; padding-left: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; color: var(--text-secondary); }
+.templates { display: flex; flex-wrap: wrap; gap: 8px; }
+.dl-wrap { display: inline-flex; flex-direction: column; gap: 2px; }
+@media (max-width: 900px) { .steps { grid-template-columns: 1fr; } .start { min-height: 0; } }

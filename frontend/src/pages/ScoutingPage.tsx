@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, fmt, getKey, type Any } from '../api'
+import { api, fmt, type Any } from '../api'
+import { downloadApi } from '../engine'
 import { Card, Empty, PercentileBar } from '../ui'
 
 const PRESETS: Record<string, Record<string, number>> = {
@@ -109,8 +110,7 @@ function TacticalFit({ openPlayer }: { openPlayer: (id: number) => void }) {
         {comps.map((c) => <div key={c} className="weight"><span>{c}</span><input type="range" min={0} max={5} value={req.priorities[c] ?? 1} onChange={(e) => setReq({ ...req, priorities: { ...req.priorities, [c]: +e.target.value } })} /><b>{req.priorities[c] ?? 1}</b><span /></div>)}
         <div className="actions"><button className="btn" disabled={!req.club_id} onClick={run}>Évaluer l'adéquation</button>
           {res && ['pdf', 'xlsx'].map((f) => <button key={f} className="btn ghost sm" onClick={async () => {
-            const r = await fetch(`/api/exports/scouting?format=${f}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(getKey() ? { 'X-API-Key': getKey() } : {}) }, body: JSON.stringify(req) })
-            const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `rapport_scouting.${f}`; a.click()
+            await downloadApi(`/exports/scouting?format=${f}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) })
           }}>{f.toUpperCase()}</button>)}</div>
       </Card>
       <Card title={res ? `Candidats — ${res.role_label} pour ${res.club}` : 'Candidats'} span={2}>

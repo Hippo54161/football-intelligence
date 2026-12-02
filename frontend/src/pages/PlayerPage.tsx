@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { api, fmt, type Any } from '../api'
 import { SeriesLine } from '../charts'
+import { DownloadButton } from '../download'
 import { Card, Claims, Confidence, Empty, Exports, Limits, MetricTable, PercentileBar } from '../ui'
 import CompareTab from './player/Compare'
 import { GpsTracking, PhysicalPerformance } from './player/Physical'
@@ -228,7 +229,7 @@ function Development({ playerId, rt }: { playerId: number; rt: Any }) {
         <table className="tbl"><thead><tr><th>Mois</th><th className="num">M</th><th className="num">Min</th><th className="num">xG /90</th><th className="num">Buts /90</th></tr></thead>
           <tbody>{tl.monthly.map((m: Any) => <tr key={m.month}><td>{m.month}</td><td className="num">{m.matches}</td><td className="num">{fmt(m.minutes)}</td><td className="num">{fmt(m.xg_p90)}</td><td className="num">{fmt(m.goals_p90)}</td></tr>)}</tbody></table>
         {tl.seasons.map((s: Any) => <div key={s.season} className="small">Saison {s.season} : {s.matches} matchs, {fmt(s.minutes)} min</div>)}
-        <div className="exports">{['csv', 'xlsx', 'pdf'].map((f) => <a key={f} className="btn ghost sm" href={`/api/exports/history/${playerId}?format=${f}`}>Historique {f.toUpperCase()}</a>)}</div>
+        <div className="exports">{['csv', 'xlsx', 'pdf'].map((f) => <DownloadButton key={f} className="btn ghost sm" path={`/exports/history/${playerId}?format=${f}`}>Historique {f.toUpperCase()}</DownloadButton>)}</div>
       </Card>
     </div>
   )
@@ -242,7 +243,7 @@ function Report({ playerId, season }: { playerId: number; season: string }) {
   if (!rep) return <div className="loading">Rédaction du rapport…</div>
   return (
     <div className="grid">
-      <Card span={2} title={`Rapport individuel — ${rep.player}`} right={<a className="btn ghost sm" href={`/api/exports/player-report/${playerId}?season=${season}`}>PDF</a>}>
+      <Card span={2} title={`Rapport individuel — ${rep.player}`} right={<DownloadButton className="btn ghost sm" path={`/exports/player-report/${playerId}?season=${season}`}>PDF</DownloadButton>}>
         <div className="muted small">{rep.writer_label}. Chaque affirmation est typée et accompagnée de sa preuve.</div>
         {Object.entries(rep.sections).map(([sec, items]: Any) => (
           <section key={sec} className="rep-sec"><h4>{sec}</h4>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, fmt, getKey, setKey, type Any } from './api'
+import { api, fmt, type Any } from './api'
+import { backupWorkspace, onEngineStatus, restoreWorkspace, saveBlob, startEngine, wipeWorkspace, type EngineStatus } from './engine'
 import ClubPage from './pages/ClubPage'
 import DataCenter from './pages/DataCenter'
 import PlayerPage from './pages/PlayerPage'
@@ -20,23 +21,46 @@ const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: 'data', label: 'Data Center', hint: 'Imports & sources' },
 ]
 
-const ROLE_LABEL: Record<string, string> = { admin: 'Administrateur', analyst: 'Analyste', viewer: 'Lecteur', public: 'Consultation publique' }
-
-function AccessKey() {
-  const [role, setRole] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
-  const [edit, setEdit] = useState(false)
-  const refresh = () => api.get('/whoami').then((w) => setRole(w.role)).catch(() => setRole(null))
-  useEffect(() => { refresh() }, [])
-  const save = () => { setKey(draft.trim()); setDraft(''); setEdit(false); refresh(); setTimeout(() => location.reload(), 150) }
+function Storage() {
+  const [msg, setMsg] = useState('')
+  const [confirmWipe, setConfirmWipe] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const run = async (f: () => Promise<void>, ok: string, reload = false) => {
+    setBusy(true); setMsg('')
+    try { await f(); setMsg(ok); if (reload) setTimeout(() => location.reload(), 600) } catch (e) { setMsg(String(e)) } finally { setBusy(false) }
+  }
   return (
     <div className="side-card access">
-      <b>Accès : {role ? ROLE_LABEL[role] ?? role : 'clé invalide'}</b>
-      {role === 'public' && <span>Lecture seule. Une clé est nécessaire pour importer ou modifier.</span>}
-      {edit ? <div className="key-row"><input type="password" placeholder="Clé d'accès" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} autoFocus />
-        <button className="btn sm" onClick={save}>OK</button></div>
-        : <button className="btn ghost sm" onClick={() => setEdit(true)}>{getKey() ? 'Changer de clé' : 'Saisir une clé'}</button>}
-      {getKey() && !edit && <button className="btn ghost sm" onClick={() => { setKey(''); location.reload() }}>Se déconnecter</button>}
+      <b>Vos données</b>
+      <span>Stockées uniquement dans ce navigateur. Sauvegardez-les régulièrement.</span>
+      <button className="btn ghost sm" disabled={busy} onClick={() => run(backupWorkspace, 'Sauvegarde téléchargée.')}>Sauvegarder</button>
+      <label className="btn ghost sm file-btn">Restaurer une sauvegarde
+        <input type="file" accept=".zip" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) run(() => restoreWorkspace(f), 'Sauvegarde restaurée.', true) }} />
+      </label>
+      {!confirmWipe ? <button className="btn ghost sm danger" disabled={busy} onClick={() => setConfirmWipe(true)}>Tout effacer…</button>
+        : <div className="confirm"><span>Effacer définitivement toutes les données de ce navigateur ?</span>
+          <div className="key-row"><button className="btn sm danger-solid" onClick={() => run(wipeWorkspace, 'Données effacées.', true)}>Effacer</button>
+            <button className="btn ghost sm" onClick={() => setConfirmWipe(false)}>Annuler</button></div></div>}
+      {msg && <span className="small">{msg}</span>}
+    </div>
+  )
+}
+
+function Boot({ s }: { s: EngineStatus }) {
+  return (
+    <div className="boot">
+      <div className="boot-card">
+        <i className="logo-dot" />
+        <h1>Football Intelligence</h1>
+        {s.fatal ? <>
+          <p className="error">Le moteur d'analyse n'a pas pu démarrer : {s.fatal}</p>
+          <p className="muted small">Vérifiez la connexion Internet (le premier chargement télécharge le moteur) puis rechargez la page. Navigateurs conseillés : Chrome, Edge, Firefox ou Safari récents.</p>
+        </> : <>
+          <p>{s.text}</p>
+          <div className="boot-bar"><i style={{ width: `${Math.max(4, s.progress)}%` }} /></div>
+          <p className="muted small">Tout s'exécute dans votre navigateur : aucune donnée n'est envoyée à un serveur.</p>
+        </>}
+      </div>
     </div>
   )
 }
@@ -50,12 +74,15 @@ export default function App() {
   const [clubId, setClubId] = useState<number | null>(null)
   const [playerId, setPlayerId] = useState<number | null>(null)
   const [open, setOpen] = useState(false)
+  const [engine, setEngine] = useState<EngineStatus | null>(null)
   useEffect(() => { location.hash = tab }, [tab])
+  useEffect(() => { const off = onEngineStatus(setEngine); startEngine(); return off }, [])
 
   const go = (t: Tab) => { setTab(t); setOpen(false); window.scrollTo(0, 0) }
   const openPlayer = (id: number) => { setPlayerId(id); go('player') }
   const openClub = (id: number) => { setClubId(id); go('club') }
 
+  if (!engine?.ready) return <Boot s={engine ?? { text: 'Démarrage…', progress: 0, ready: false }} />
   return (
     <div className={`app shell ${open ? 'menu-open' : ''}`}>
       <header className="mobilebar">
@@ -73,8 +100,7 @@ export default function App() {
           ))}
         </nav>
         <div className="side-foot">
-          <AccessKey />
-          <div className="side-card"><b>Données de démo</b><span>Ligue fictive, aucune valeur réelle.</span></div>
+          <Storage />
         </div>
       </aside>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
@@ -109,10 +135,12 @@ function Home({ go }: { go: (t: Tab) => void }) {
       <section className="tile tile-hero b-w8 b-h2">
         <span className="eyebrow">Football Intelligence</span>
         <h1>Analyse footballistique<br /><em>traçable</em>.</h1>
-        <p>Statistiques, GPS, événements et vidéo croisés dans un moteur de calcul. Chaque résultat indique sa nature, son indice de confiance et ses limites.</p>
+        <p>Statistiques, GPS, événements et vidéo croisés dans un moteur de calcul qui tourne dans votre navigateur. Chaque résultat indique sa nature, son indice de confiance et ses limites.</p>
         <div className="actions">
-          <button className="btn" onClick={() => go('player')}>Ouvrir un joueur →</button>
-          <button className="btn ghost" onClick={() => go('data')}>Importer des données</button>
+          {counts.files === 0
+            ? <button className="btn" onClick={() => go('data')}>Importer vos premiers fichiers →</button>
+            : <button className="btn" onClick={() => go('player')}>Ouvrir un joueur →</button>}
+          <button className="btn ghost" onClick={() => go('data')}>Data Center</button>
         </div>
       </section>
       {(['clubs', 'players', 'matches', 'files'] as const).map((k, i) => (
@@ -120,6 +148,7 @@ function Home({ go }: { go: (t: Tab) => void }) {
           <span className="eyebrow">{{ clubs: 'Clubs', players: 'Joueurs', matches: 'Matchs', files: 'Fichiers importés' }[k]}</span>
           <b className="big-num">{counts[k] ?? '—'}</b>
         </div>))}
+      {counts.files === 0 && <GettingStarted go={go} />}
       {tiles.map((x) => (
         <button key={x.t} className="tile tile-link b-w3 b-h2" onClick={() => go(x.t)}>
           <span className="tl-arrow">↗</span><b>{x.title}</b><span>{x.text}</span>
@@ -131,7 +160,7 @@ function Home({ go }: { go: (t: Tab) => void }) {
           <tr><td>Data Fusion Engine</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Synchronisation événements ↔ GPS par horodatage des coups d'envoi</td></tr>
           <tr><td>Video Intelligence</td><td><span className="badge s-partial">partiel</span></td><td className="small muted">Ingestion, chronologie manuelle. Vision par ordinateur : {health ? (health.video_runtime.opencv ? 'OpenCV présent' : 'non installée') : '…'}</td></tr>
           <tr><td>Connecteurs (Opta, StatsBomb…)</td><td><span className="badge">préparés</span></td><td className="small muted">Nécessitent licences et clés API</td></tr>
-          <tr><td>Authentification</td><td><span className="badge">{health?.auth ?? '…'}</span></td><td className="small muted">Clés API avec rôles ; isolation multi-clubs à venir</td></tr>
+          <tr><td>Stockage</td><td><span className="badge s-processed">local</span></td><td className="small muted">Base de données et fichiers dans ce navigateur uniquement ; sauvegarde et restauration depuis la barre latérale</td></tr>
         </tbody></table>
       </Card>
       <Card title="Analyses récentes">
@@ -139,5 +168,43 @@ function Home({ go }: { go: (t: Tab) => void }) {
           : <div className="muted small">Aucune analyse pour l'instant.</div>}
       </Card>
     </div>
+  )
+}
+
+const TEMPLATES: { name: string; label: string; cols: string[]; note: string }[] = [
+  { name: 'modele_stats_joueurs.csv', label: 'Statistiques joueurs (match par match)', note: 'Une ligne par joueur et par match',
+    cols: ['Player', 'Squad', 'Pos', 'Age', 'Date', 'Opponent', 'Venue', 'Comp', 'Season', 'Starts', 'Min', 'Gls', 'Ast', 'PK', 'xG', 'npxG', 'xAG', 'Sh', 'SoT', 'KP',
+      'PrgP', 'PrgC', 'Dribbles Completed', 'Dribbles Attempted', 'Touches in Box', 'Passes Completed', 'Passes Attempted', 'Tackles', 'Tackles Won', 'Int',
+      'Recoveries', 'Duels', 'Duels Won', 'Aerials', 'Aerials Won', 'Pressures', 'Blocks', 'Errors', 'Yellow Cards', 'Red Cards'] },
+  { name: 'modele_resultats_equipe.csv', label: 'Résultats et stats d\'équipe', note: 'Une ligne par équipe et par match',
+    cols: ['Team', 'Opponent', 'Date', 'Venue', 'Competition', 'Season', 'Goals For', 'Goals Against', 'xG', 'xGA', 'Possession', 'Shots', 'SoT', 'Shots Against',
+      'Passes Completed', 'Passes Attempted', 'Progressive Passes', 'Key Passes', 'Final Third Entries', 'Box Entries', 'Crosses', 'Set Piece Goals',
+      'Tackles', 'Interceptions', 'Recoveries', 'Duels', 'Duels Won', 'Aerials', 'Aerials Won', 'Opp Passes', 'Def Actions', 'Formation', 'Coach'] },
+  { name: 'modele_evenements.csv', label: 'Événements localisés (cartes)', note: 'x, y de 0 à 100, attaque vers la droite',
+    cols: ['Date', 'Team', 'Opponent', 'Venue', 'Period', 'Minute', 'Second', 'Type', 'Player', 'Recipient', 'X', 'Y', 'End X', 'End Y', 'Outcome', 'xG',
+      'Body Part', 'Situation', 'Key Pass', 'Assist'] },
+  { name: 'modele_gps_resume.csv', label: 'GPS — résumé par séance', note: 'Les exports bruts Catapult, Polar, GPX, TCX, FIT sont aussi acceptés',
+    cols: ['Player Name', 'Session Date', 'Session Title', 'Duration (min)', 'Total Distance (m)', 'Max Speed (km/h)', 'HSR Distance (m)',
+      'Sprint Distance (m)', 'Sprints', 'Accelerations', 'Decelerations'] },
+]
+
+function GettingStarted({ go }: { go: (t: Tab) => void }) {
+  return (
+    <section className="tile b-w12 b-h3 start">
+      <span className="eyebrow">Premiers pas</span>
+      <h2>Votre espace est vide : importez vos vraies données</h2>
+      <ol className="steps">
+        <li><b>Résultats d'équipe</b> : construit le classement, les analyses de club et les prédictions.</li>
+        <li><b>Statistiques joueurs</b> : profils, notes par poste, percentiles, comparaisons, scouting.</li>
+        <li><b>Événements</b> (optionnel) : heatmaps, cartes de passes, de tirs, influence xT.</li>
+        <li><b>GPS</b> (optionnel) : charge, vitesses, sprints, alertes.</li>
+      </ol>
+      <div className="templates">{TEMPLATES.map((t) => (
+        <button key={t.name} className="btn ghost sm" title={t.note}
+          onClick={() => saveBlob(new Blob(['\ufeff' + t.cols.join(',') + '\n'], { type: 'text/csv' }), t.name)}>⤓ {t.label}</button>))}
+      </div>
+      <p className="muted small">Modèles vides (en-têtes uniquement). Les noms de colonnes de FBref, StatsBomb, Wyscout ou en français sont aussi reconnus automatiquement.
+        <button className="link" onClick={() => go('data')}> Aller au Data Center →</button></p>
+    </section>
   )
 }

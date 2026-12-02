@@ -1,54 +1,38 @@
-# Mettre Football Intelligence en ligne (lien permanent)
+# Football Intelligence en ligne (GitHub Pages)
 
-Résultat : une adresse du type **https://football-intelligence.onrender.com**, à ouvrir dans n'importe
-quel navigateur et à partager. Les visiteurs **consultent** librement ; importer, modifier ou supprimer
-exige une clé d'accès que vous seul détenez.
+**Lien : https://hippo54161.github.io/football-intelligence/**
 
-## 1. Mettre le code sur GitHub (une fois)
+## Comment ça marche
 
-Le code doit être dans un dépôt GitHub (privé conseillé). Depuis le dossier du projet :
+- Le site est un site statique publié par GitHub Pages. Il n'y a **aucun serveur** : le moteur d'analyse
+  Python (FastAPI, pandas, scipy, SQLite) tourne **dans le navigateur** de chaque visiteur grâce à Pyodide
+  (Python compilé en WebAssembly).
+- Premier chargement : environ 45 Mo téléchargés une seule fois (ensuite en cache), puis quelques secondes de démarrage.
+- **Les données restent dans le navigateur de chaque personne** (IndexedDB). Elles ne sont envoyées nulle part
+  et ne sont pas partagées : quelqu'un qui ouvre le lien part d'un espace vide.
+- Barre latérale → **Vos données** :
+  - **Sauvegarder** télécharge un `.zip` de tout l'espace (base, fichiers importés, séries GPS) ;
+  - **Restaurer** recharge une sauvegarde (aussi pour passer d'un ordinateur à un autre ou partager un espace) ;
+  - **Tout effacer** supprime toutes les données de ce navigateur, après confirmation.
+- Vider les données de navigation du site efface l'espace : sauvegardez régulièrement.
 
-```bash
-git init && git add . && git commit -m "Football Intelligence"
-gh repo create football-intelligence --private --source . --push
-```
+## Mises à jour
 
-Le `.gitignore` exclut les bases de données locales, les environnements et les secrets.
+Chaque `git push` sur `main` relance le workflow `.github/workflows/pages.yml` : tests du moteur,
+construction du paquet navigateur (`backend/scripts/build_web_engine.py`), construction de l'interface,
+publication. Compter 3 à 5 minutes.
 
-## 2. Créer le service sur Render (une fois, ~5 minutes)
+## Limites de cette version
 
-1. Créez un compte sur https://render.com (connexion avec GitHub).
-2. **New → Blueprint**, choisissez le dépôt `football-intelligence`. Render lit `render.yaml`.
-3. Render demande la valeur de **`FI_API_KEYS`**. Générez une clé secrète :
-   ```bash
-   python3 -c "import secrets; print(secrets.token_urlsafe(24))"
-   ```
-   puis saisissez : `{"VOTRE_CLE": "admin"}`
-   (vous pouvez ajouter d'autres clés : `{"cle1": "admin", "cle2": "analyst", "cle3": "viewer"}`).
-4. **Apply**. Premier déploiement : 5 à 10 minutes. L'adresse s'affiche en haut de la page du service.
+- Rapport rédigé par IA : indisponible (il nécessite un serveur avec une clé API).
+- Vidéos : stockées dans le navigateur ; les fichiers très lourds (plusieurs Go) peuvent dépasser le quota du navigateur.
+- Pas de partage d'un même espace en temps réel entre plusieurs personnes : on échange des sauvegardes.
 
-Ensuite, chaque `git push` redéploie automatiquement.
+## Alternative : héberger avec un serveur
 
-## 3. Utiliser le lien
-
-- Partagez l'adresse : les visiteurs voient tout en lecture seule.
-- Pour importer ou modifier : barre latérale → **Saisir une clé** → votre clé admin.
-  Elle reste mémorisée dans votre navigateur seulement.
-
-## À savoir sur l'offre gratuite
-
-| Point | Offre gratuite | Pour l'éviter |
-|---|---|---|
-| Mise en veille après 15 min sans visite ; 1re ouverture ~50 s | oui | plan Starter (~7 $/mois) |
-| Données importées perdues au redémarrage/redéploiement (la démo fictive est recréée automatiquement) | oui | plan Starter + disque persistant (décommenter `disk:` dans `render.yaml`) ou base PostgreSQL (`DATABASE_URL`) |
-
-Tant que vous ne partagez que la démo, l'offre gratuite suffit. Pour y mettre de vraies données
-de club : plan payant + disque, et ne partagez jamais votre clé admin.
-
-## Vérifier en local avant de déployer (optionnel)
+Le `Dockerfile` permet toujours de lancer la version serveur (données centralisées, rôles d'accès, rapport IA) :
 
 ```bash
 docker build -t football-intelligence .
-docker run -p 8000:8000 -e FI_PUBLIC_READ=1 -e FI_SEED_DEMO=1 -e 'FI_API_KEYS={"ma-cle":"admin"}' football-intelligence
+docker run -p 8000:8000 -e 'FI_API_KEYS={"ma-cle":"admin"}' football-intelligence
 ```
-puis ouvrez http://localhost:8000.

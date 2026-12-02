@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { fmt, type Any } from './api'
+import { DownloadButton } from './download'
 
 export function Card({ title, children, right, span }: { title?: string; children: ReactNode; right?: ReactNode; span?: number }) {
   return (
@@ -103,7 +104,7 @@ export function Exports({ kind, id, season }: { kind: string; id: number; season
   return (
     <div className="exports">
       {['pdf', 'xlsx', 'csv', 'json'].map((f) => (
-        <a key={f} className="btn ghost" href={`/api/reports/${kind}/${id}?format=${f}${q}`}>{f.toUpperCase()}</a>
+        <DownloadButton key={f} className="btn ghost" path={`/reports/${kind}/${id}?format=${f}${q}`}>{f.toUpperCase()}</DownloadButton>
       ))}
     </div>
   )

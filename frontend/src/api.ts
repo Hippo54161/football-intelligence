@@ -10,19 +10,21 @@ async function handle(r: Response) {
   return r.json()
 }
 
+import { engineFetch } from './engine'
+
 export const getKey = () => localStorage.getItem('fi_api_key') ?? ''
 export const setKey = (k: string) => (k ? localStorage.setItem('fi_api_key', k) : localStorage.removeItem('fi_api_key'))
 const auth = (): Record<string, string> => (getKey() ? { 'X-API-Key': getKey() } : {})
 const json = () => ({ 'Content-Type': 'application/json', ...auth() })
 
 export const api = {
-  get: (path: string): Promise<Any> => fetch(`/api${path}`, { headers: auth() }).then(handle),
+  get: (path: string): Promise<Any> => engineFetch(`/api${path}`, { headers: auth() }).then(handle),
   post: (path: string, body: unknown): Promise<Any> =>
-    fetch(`/api${path}`, { method: 'POST', headers: json(), body: JSON.stringify(body) }).then(handle),
+    engineFetch(`/api${path}`, { method: 'POST', headers: json(), body: JSON.stringify(body) }).then(handle),
   put: (path: string, body: unknown): Promise<Any> =>
-    fetch(`/api${path}`, { method: 'PUT', headers: json(), body: JSON.stringify(body) }).then(handle),
-  del: (path: string): Promise<Any> => fetch(`/api${path}`, { method: 'DELETE', headers: auth() }).then(handle),
-  upload: (path: string, form: FormData): Promise<Any> => fetch(`/api${path}`, { method: 'POST', body: form, headers: auth() }).then(handle),
+    engineFetch(`/api${path}`, { method: 'PUT', headers: json(), body: JSON.stringify(body) }).then(handle),
+  del: (path: string): Promise<Any> => engineFetch(`/api${path}`, { method: 'DELETE', headers: auth() }).then(handle),
+  upload: (path: string, form: FormData): Promise<Any> => engineFetch(`/api${path}`, { method: 'POST', body: form, headers: auth() }).then(handle),
 }
 
 export const fmt = (v: unknown, d = 2): string => {

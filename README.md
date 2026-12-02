@@ -1,6 +1,6 @@
 # Football Intelligence — jalon 1 (socle + moteurs)
 
-**Mise en ligne avec un lien permanent : voir [DEPLOY.md](DEPLOY.md).**
+**Site en ligne : https://hippo54161.github.io/football-intelligence/** — le moteur tourne dans le navigateur, les données restent chez chaque utilisateur. Détails : [DEPLOY.md](DEPLOY.md).
 
 Plateforme d'analyse footballistique : statistiques, GPS et événements, croisés dans un moteur
 de calcul traçable. Chaque sortie est typée (fait observé, résultat calculé, interprétation,
@@ -10,7 +10,6 @@ hypothèse, prédiction) et porte un indice de confiance sur 100, ainsi que ses 
 
 ```bash
 cd backend && uv venv .venv && uv pip install --python .venv/bin/python fastapi "uvicorn[standard]" pandas numpy scipy scikit-learn sqlalchemy openpyxl python-multipart fitparse pytest httpx reportlab
-.venv/bin/python -m scripts.seed_demo          # données SYNTHÉTIQUES (ligue fictive)
 .venv/bin/uvicorn app.main:app --port 8000
 cd ../frontend && npm install && npm run dev   # http://localhost:5173
 .venv/bin/python -m pytest                     # 68 tests (depuis backend/)

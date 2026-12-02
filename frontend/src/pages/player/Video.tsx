@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, fmt, type Any } from '../../api'
+import { videoUrl } from '../../engine'
 import { Card, Empty } from '../../ui'
 
 const STAT_LABEL: Record<string, string> = {
@@ -17,6 +18,7 @@ export default function VideoTab({ playerId, clubId, statKey, setStatKey }: { pl
   const [form, setForm] = useState<Any>({ k1: '', k2: '' })
   const [msg, setMsg] = useState('')
   const ref = useRef<HTMLVideoElement>(null)
+  const [src, setSrc] = useState<string | null>(null)
 
   const load = () => {
     const q = new URLSearchParams({ ...(statKey ? { stat_key: statKey } : {}), ...(validated ? { validated } : {}) }).toString()
@@ -25,9 +27,10 @@ export default function VideoTab({ playerId, clubId, statKey, setStatKey }: { pl
   useEffect(load, [playerId, statKey, validated]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { api.get('/videos').then(setVideos); if (clubId) api.get(`/matches?club_id=${clubId}`).then(setMatches) }, [clubId])
 
-  const play = (c: Any) => {
+  const play = async (c: Any) => {
     setCurrent(c)
-    setTimeout(() => { if (ref.current) { ref.current.currentTime = c.start_s; ref.current.play().catch(() => undefined) } }, 50)
+    if (c.playable && (!current || current.video_id !== c.video_id)) setSrc(await videoUrl(c.video_id))
+    setTimeout(() => { if (ref.current) { ref.current.currentTime = c.start_s; ref.current.play().catch(() => undefined) } }, 150)
   }
   const review = async (c: Any, ok: boolean) => { await api.put(`/videos/tags/${c.id}`, { validated: ok }); load() }
   const build = async () => {
@@ -48,7 +51,7 @@ export default function VideoTab({ playerId, clubId, statKey, setStatKey }: { pl
         <div className="toolbar"><select value={validated} onChange={(e) => setValidated(e.target.value)}>
           <option value="">Toutes validations</option><option value="pending">À valider</option><option value="true">Validées</option><option value="false">Rejetées</option></select></div>
         {current && (current.playable
-          ? <video ref={ref} className="player-video" controls src={`/api/videos/${current.video_id}/file`} onTimeUpdate={(e) => { if (current.end_s && e.currentTarget.currentTime > current.end_s) e.currentTarget.pause() }} />
+          ? <video ref={ref} className="player-video" controls src={src ?? undefined} onTimeUpdate={(e) => { if (current.end_s && e.currentTarget.currentTime > current.end_s) e.currentTarget.pause() }} />
           : <div className="warn small">« {current.video} » est un lien non téléchargé : la séquence ({fmt(current.start_s, 0)}–{fmt(current.end_s, 0)} s) ne peut pas être lue ici.</div>)}
         {!clips.length ? <Empty>Aucune séquence pour ce filtre. Les séquences sont créées en synchronisant une vidéo de match avec les événements (panneau de droite) ou par marquage manuel dans le Data Center.</Empty> : (
           <table className="tbl"><thead><tr><th>Temps vidéo</th><th>Action</th><th>Statistique</th><th>Origine</th><th>Validation</th><th /></tr></thead>

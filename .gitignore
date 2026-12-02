@@ -20,3 +20,8 @@ backend/demo_data/
 # editor / tooling
 .DS_Store
 .claude/
+
+# in-browser engine bundle (built in CI by backend/scripts/build_web_engine.py)
+frontend/public/engine/app.zip
+frontend/public/engine/manifest.json
+frontend/public/engine/wheels/
