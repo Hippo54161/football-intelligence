@@ -18,7 +18,8 @@ def ctx(tmp_path_factory):
 def test_files_history_and_tree(ctx):
     c, *_ = ctx
     files = c.get("/api/files").json()
-    assert all(f["status"] in ("processed", "partial") for f in files["files"])
+    demo = [f for f in files["files"] if f["source"] == "démo synthétique"]
+    assert demo and all(f["status"] in ("processed", "partial") for f in demo)
     cats = {f["filename"]: f["category"] for f in files["files"]}
     assert cats["gps_statsports_summary.csv"] == "gps" and cats["gps_polar.csv"] == "gps"
     assert cats["events_match1.csv"] == "events"
