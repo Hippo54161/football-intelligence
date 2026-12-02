@@ -1,4 +1,4 @@
-// Run: node --test tests/  (Node ≥ 23.6 strips TypeScript types natively)
+// Run: node --test tests/*.test.mjs  (Node ≥ 23.6 strips TypeScript types natively)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseQuestion } from '../src/analyst/intents.ts'
