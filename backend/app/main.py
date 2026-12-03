@@ -130,8 +130,8 @@ def health():
 
 
 # --------------------------------------------------------------- data center
-def _store(upload: UploadFile) -> Path:
-    dest = FILES_DIR / f"{uuid.uuid4().hex}_{Path(upload.filename or 'file').name}"
+def _store(upload: UploadFile, folder: Path | None = None) -> Path:
+    dest = (folder or FILES_DIR) / f"{uuid.uuid4().hex}_{Path(upload.filename or 'file').name}"
     with dest.open("wb") as f:
         shutil.copyfileobj(upload.file, f)
     return dest
@@ -179,20 +179,128 @@ def import_preview(file: UploadFile = File(...)):
         path.unlink(missing_ok=True)
 
 
+def _batch_units(files: list[UploadFile], workdir: Path, keep: bool = True):
+    from .importers.universal import explode
+    units = []
+    for up in files:
+        path = _store(up, None if keep else workdir)
+        units.extend(explode(path, up.filename or path.name, workdir))
+    return units
+
+
+def _statsbomb_context(units, analyses) -> dict:
+    """Pairs StatsBomb events with lineups and calendar entries found in the same batch."""
+    from .importers.universal import statsbomb_kind
+    lineups, matches = {}, {}
+    for u, a in zip(units, analyses):
+        kind = (a.get("statsbomb") or {}).get("kind")
+        if kind == "lineups":
+            lineups[a["statsbomb"]["match_id"]] = u
+        elif kind == "matches":
+            _, data = statsbomb_kind(u.path)
+            for m in data or []:
+                matches[m.get("match_id")] = m
+    return {"lineups": lineups, "matches": matches}
+
+
+@app.post("/api/import/analyse")
+def import_analyse(files: list[UploadFile] = File(...)):
+    """Opens every file (archives and workbook sheets included) and reports what it is and how it would be imported."""
+    from .importers.universal import analyse
+    workdir = FILES_DIR / f"analyse_{uuid.uuid4().hex}"
+    workdir.mkdir(parents=True, exist_ok=True)
+    try:
+        units = _batch_units(files, workdir, keep=False)
+        analyses = [analyse(u) for u in units]
+        ctx = _statsbomb_context(units, analyses)
+        for a in analyses:
+            sb = a.get("statsbomb") or {}
+            if sb.get("kind") == "events":
+                mid = sb.get("match_id")
+                a["pairing"] = {"lineups": mid in ctx["lineups"], "match_info": mid in ctx["matches"]}
+                if mid not in ctx["lineups"]:
+                    a["issues"].append({"level": "warning", "message": "Fichier de compositions absent : minutes et postes "
+                                                                         "seront déduits des événements uniquement."})
+                if mid not in ctx["matches"]:
+                    a["issues"].append({"level": "warning", "message": "Calendrier absent : équipes et score reconstruits à partir "
+                                                                         "des événements ; indiquez la date du match dans le formulaire."})
+        counts: dict[str, int] = {}
+        for a in analyses:
+            counts[a["category"]] = counts.get(a["category"], 0) + 1
+        return ok({"units": analyses, "summary": {"files": len(files), "units": len(analyses),
+                                                   "importable": sum(a["importable"] for a in analyses), "by_category": counts}})
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
 @app.post("/api/import")
 def import_files(files: list[UploadFile] = File(...), club: str | None = Form(None), player: str | None = Form(None),
                  season: str | None = Form(None), competition: str | None = Form(None),
                  session_type: str | None = Form(None), session_date: str | None = Form(None),
                  source: str = Form("user_upload"), source_reliability: str = Form("user"),
-                 category: str | None = Form(None), db: Session = Depends(get_db)):
-    results = []
+                 category: str | None = Form(None), decisions: str | None = Form(None), db: Session = Depends(get_db)):
+    """Imports every unit of every file. `decisions` (JSON, optional) is keyed by unit name:
+    {"skip": bool, "category": str, "mapping": {column: target | null}} as chosen after /api/import/analyse."""
+    import json as _json
+
+    from .importers.universal import analyse, apply_mapping, match_from_events, statsbomb_kind
+    from .player_routes import import_statsbomb_match
+
+    try:
+        choice = _json.loads(decisions) if decisions else {}
+    except ValueError as e:
+        raise HTTPException(400, "decisions doit être un objet JSON") from e
     sdate = date.fromisoformat(session_date) if session_date else None
-    for up in files:
-        path = _store(up)
-        cat, _ = _detect(path, up.filename)
-        cat = category or cat
-        rec = ImportedFile(filename=up.filename, stored_path=str(path), category=cat, file_format=file_format(up.filename),
-                           source=source, source_reliability=source_reliability, season=season, meta={},
+    workdir = FILES_DIR / "units"
+    workdir.mkdir(parents=True, exist_ok=True)
+    units = _batch_units(files, workdir)
+    analyses = [analyse(u) for u in units]
+    kept = [(u, a) for u, a in zip(units, analyses) if not (choice.get(u.name) or {}).get("skip")]
+    ctx = _statsbomb_context([u for u, _ in kept], [a for _, a in kept])
+    results = []
+    for u, a in zip(units, analyses):
+        d = choice.get(u.name) or {}
+        if d.get("skip"):
+            results.append({"filename": u.name, "category": a["category"], "status": "skipped"})
+            continue
+        cat = d.get("category") or category or a["category"]
+        if cat in ("statsbomb_lineups", "statsbomb_matches"):
+            results.append({"filename": u.name, "category": cat, "status": "used",
+                            "detail": "Utilisé pour compléter les événements StatsBomb du même lot."})
+            continue
+        if cat == "statsbomb_events":
+            _, events = statsbomb_kind(u.path)
+            mid = (a.get("statsbomb") or {}).get("match_id")
+            m = ctx["matches"].get(mid)
+            if m is None and not sdate:
+                results.append({"filename": u.name, "category": cat, "status": "failed",
+                                "error": "Date du match inconnue : ajoutez le fichier calendrier StatsBomb ou saisissez la date."})
+                continue
+            match = m or match_from_events(mid, events, sdate.isoformat())
+            lu = ctx["lineups"].get(mid)
+            lineups = statsbomb_kind(lu.path)[1] if lu else []
+            comp = (m or {}).get("competition", {}).get("competition_name") or competition or "Compétition non renseignée"
+            seas = (m or {}).get("season", {}).get("season_name") or season or str(match["match_date"])[:4]
+            try:
+                res = import_statsbomb_match(db, match, events, lineups, comp, seas, source="StatsBomb (fichier importé)")
+                results.append({"filename": u.name, "category": cat, "status": "processed" if res["status"] == "imported" else res["status"],
+                                "rows": res.get("rows")})
+            except Exception as e:  # noqa: BLE001
+                db.rollback()
+                results.append({"filename": u.name, "category": cat, "status": "failed", "error": str(e)})
+            continue
+        if cat in ("image", "unknown"):
+            results.append({"filename": u.name, "category": cat, "status": "skipped", "detail": a.get("detail")})
+            continue
+        path = u.path
+        if cat in ("stats", "events") and d.get("mapping"):
+            df, _ = read_tabular(path)
+            df = apply_mapping(df, d["mapping"])
+            path = path.with_name(path.stem + "_mapped.csv")
+            df.to_csv(path, index=False)
+        rec = ImportedFile(filename=u.name, stored_path=str(path), category=cat, file_format=file_format(u.path.name),
+                           source=source, source_reliability=source_reliability, season=season,
+                           meta={"origin": u.origin, **u.extra, **({"mapping": d["mapping"]} if d.get("mapping") else {})},
                            history=[{"at": datetime.utcnow().isoformat(), "action": "import", "category": cat}])
         db.add(rec)
         db.flush()
@@ -200,20 +308,20 @@ def import_files(files: list[UploadFile] = File(...), club: str | None = Form(No
             if cat in ("stats", "events"):
                 res = import_stats(db, rec, path, default_club=club, default_season=season, competition=competition)
             elif cat == "gps":
-                res = import_gps(db, rec, path, up.filename, player_name=player, club_name=club,
+                res = import_gps(db, rec, path, u.path.name, player_name=player, club_name=club,
                                  session_type=session_type, session_date=sdate)
             elif cat == "video":
-                va = VideoAsset(title=up.filename, stored_path=str(path), season=season, status="stored_not_analyzed",
+                va = VideoAsset(title=u.name, stored_path=str(path), season=season, status="stored_not_analyzed",
                                 status_detail="Fichier stocké. Analyse automatique non exécutée (voir statut du moteur vidéo).",
                                 meta=video_engine.probe(path))
                 db.add(va)
                 db.flush()
-                rec.status, rec.meta = "not_analyzed", {"video_id": va.id, **va.meta}
+                rec.status, rec.meta = "not_analyzed", {**rec.meta, "video_id": va.id, **va.meta}
                 res = {"video_id": va.id, "status": va.status}
             elif cat == "document":
                 rec.status = "not_analyzed"
                 rec.issues = [{"level": "warning", "message": "PDF stocké : l'extraction automatique de tableaux PDF n'est pas "
-                                                             "prise en charge dans ce jalon. Exportez les données en CSV/Excel."}]
+                                                             "prise en charge. Exportez les données en CSV/Excel."}]
                 res = {"status": rec.status}
             else:
                 rec.status = "failed"
@@ -224,7 +332,7 @@ def import_files(files: list[UploadFile] = File(...), club: str | None = Form(No
             res = {"error": str(e)}
         rec.history = [*rec.history, {"at": datetime.utcnow().isoformat(), "action": "processed", "status": rec.status}]
         db.commit()
-        results.append({"file_id": rec.id, "filename": up.filename, "category": cat, "status": rec.status, **res})
+        results.append({"file_id": rec.id, "filename": u.name, "category": cat, "status": rec.status, **res})
     return ok({"results": results})
 
 

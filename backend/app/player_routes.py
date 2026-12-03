@@ -304,22 +304,23 @@ class StatsBombMatch(BaseModel):
     force: bool = False
 
 
-@router.post("/connectors/statsbomb/match")
-def statsbomb_match(body: StatsBombMatch, db: Session = Depends(get_db)):
-    """Import one StatsBomb Open Data match (team rows, player rows, events) as provider data."""
+def import_statsbomb_match(db: Session, match: dict, events: list[dict], lineups: list[dict], competition: str,
+                           season: str, event_teams: set[str] | None = None, force: bool = False,
+                           source: str = "StatsBomb Open Data") -> dict:
+    """Import one StatsBomb match (team rows, player rows, events) as provider data. Shared by the online
+    connector and by StatsBomb JSON files a user drops in the Data Center."""
     import tempfile
 
     from .connectors.statsbomb import convert_match, season_label
     from .importers.stats import import_stats
 
-    mid = body.match.get("match_id")
-    done = [f for f in db.scalars(select(ImportedFile).where(ImportedFile.source == "StatsBomb Open Data"))
-            if (f.meta or {}).get("statsbomb_match_id") == mid]
-    if done and not body.force:
+    mid = match.get("match_id")
+    done = [f for f in db.scalars(select(ImportedFile).where(ImportedFile.source.like("StatsBomb%")))
+            if (f.meta or {}).get("statsbomb_match_id") == mid] if mid is not None else []
+    if done and not force:
         return {"match_id": mid, "status": "already_imported", "files": [f.id for f in done]}
-    season = season_label(body.season)
-    frames = convert_match(body.match, body.events, body.lineups, body.competition, season,
-                           set(body.event_teams) if body.event_teams else None)
+    season = season_label(season)
+    frames = convert_match(match, events, lineups, competition, season, event_teams)
     out = {"match_id": mid, "status": "imported", "rows": {}}
     with tempfile.TemporaryDirectory() as tmp:
         for kind in ("team", "players", "events"):
@@ -329,16 +330,22 @@ def statsbomb_match(body: StatsBombMatch, db: Session = Depends(get_db)):
             path = Path(tmp) / f"statsbomb_{mid}_{kind}.csv"
             df.to_csv(path, index=False)
             rec = ImportedFile(filename=path.name, category="events" if kind == "events" else "stats", file_format="csv",
-                               source="StatsBomb Open Data", source_reliability="provider", season=season,
-                               meta={"statsbomb_match_id": mid, "competition": body.competition}, issues=[],
+                               source=source, source_reliability="provider", season=season,
+                               meta={"statsbomb_match_id": mid, "competition": competition}, issues=[],
                                history=[{"at": datetime.utcnow().isoformat(), "action": "statsbomb_import"}])
             db.add(rec)
             db.flush()
-            res = import_stats(db, rec, path, competition=body.competition, default_season=season)
-            rec.meta = {**rec.meta, "statsbomb_match_id": mid, "competition": body.competition}
+            res = import_stats(db, rec, path, competition=competition, default_season=season)
+            rec.meta = {**rec.meta, "statsbomb_match_id": mid, "competition": competition}
             out["rows"][kind] = res.get("imported")
     db.commit()
     return out
+
+
+@router.post("/connectors/statsbomb/match")
+def statsbomb_match(body: StatsBombMatch, db: Session = Depends(get_db)):
+    return import_statsbomb_match(db, body.match, body.events, body.lineups, body.competition, body.season,
+                                  set(body.event_teams) if body.event_teams else None, body.force)
 
 
 # ------------------------------------------------------------------ AI video analysis results

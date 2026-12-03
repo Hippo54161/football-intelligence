@@ -375,3 +375,14 @@ code { font-size: 12px; background: var(--surface-2); padding: 1px 6px; border-r
 /* form rows: fields share the width instead of truncating; wide tables scroll inside their card */
 .form-row > input, .form-row > select { flex: 1 1 180px; min-width: 0; }
 .card > .tbl, .card > table { display: block; overflow-x: auto; }
+/* file analysis before import */
+.drop.over { border-color: var(--accent); color: var(--text-primary); }
+.analysis { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.unit { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.unit.off { opacity: .55; }
+.unit p { margin: 6px 0; }
+.unit-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.unit-check { display: flex; gap: 6px; align-items: center; min-width: 0; word-break: break-all; }
+.mapping { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.map-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+select.sm { padding: 4px 8px; font-size: 12px; }
