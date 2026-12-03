@@ -38,7 +38,7 @@ main { padding: 20px 24px 60px; max-width: 1500px; margin: 0 auto; }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .grid.inner { gap: 20px; }
 .span3 { grid-column: span 3; }
-@media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } .card, .span3 { grid-column: auto !important; } }
+@media (max-width: 1100px) { .grid > .card, .grid > .span3 { grid-column: span 12 !important; } }
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; min-width: 0; }
 .card-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
 .hero p { color: var(--text-secondary); max-width: 760px; }
@@ -372,3 +372,6 @@ code { font-size: 12px; background: var(--surface-2); padding: 1px 6px; border-r
 .interp { margin: 0; font-size: 13.5px; line-height: 1.5; }
 .ask { display: flex; gap: 8px; }
 .ask input { flex: 1; min-width: 0; }
+/* form rows: fields share the width instead of truncating; wide tables scroll inside their card */
+.form-row > input, .form-row > select { flex: 1 1 180px; min-width: 0; }
+.card > .tbl, .card > table { display: block; overflow-x: auto; }
