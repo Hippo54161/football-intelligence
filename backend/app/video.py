@@ -49,9 +49,12 @@ def register_link(url: str) -> tuple[str, str]:
     if p.scheme not in ("http", "https") or not p.netloc:
         raise ValueError("Lien invalide : seuls les liens http(s) sont acceptés")
     host = p.netloc.lower()
-    detail = ("Lien enregistré mais NON analysé : aucune vidéo n'a été téléchargée. "
-              + ("Les vidéos YouTube nécessitent un téléchargement autorisé (droits du diffuseur) ; " if "youtu" in host else "")
-              + "importez directement le fichier MP4/MOV/MKV/WebM ou un extrait pour l'analyser.")
+    if "youtu" in host:
+        detail = ("Lien YouTube enregistré : non analysé automatiquement (le téléchargement est interdit par les conditions "
+                  "de YouTube). Lecture et codage manuel des actions possibles dans l'onglet « Codage vidéo ».")
+    else:
+        detail = ("Lien enregistré mais NON analysé : aucune vidéo n'a été téléchargée. Importez directement le fichier "
+                  "MP4/MOV/MKV/WebM ou un extrait pour l'analyser.")
     return "link_not_analyzed", detail
 
 

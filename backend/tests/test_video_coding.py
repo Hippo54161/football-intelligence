@@ -1,0 +1,75 @@
+"""Manual video coding of a YouTube link: setup, roster, actions, publication (synthetic data)."""
+from fastapi.testclient import TestClient
+
+from app.coding_routes import clock, youtube_id
+from app.main import app
+
+c = TestClient(app)
+
+
+def test_youtube_id_and_clock():
+    assert youtube_id("https://www.youtube.com/watch?v=X0we8220k74&pp=ygUT") == "X0we8220k74"
+    assert youtube_id("https://youtu.be/X0we8220k74") == "X0we8220k74"
+    assert youtube_id("https://example.com/v.mp4") is None
+    s = {"kickoff1_s": 300.0, "kickoff2_s": 3600.0}
+    assert clock(300 + 12 * 60 + 5, s) == (1, 12, 5)
+    assert clock(3600 + 60, s) == (2, 46, 0)
+
+
+def _video() -> int:
+    return c.post("/api/videos/link", json={"url": "https://www.youtube.com/watch?v=X0we8220k74"}).json()["id"]
+
+
+def test_coding_flow_publishes_only_what_was_coded():
+    vid = _video()
+    assert c.get(f"/api/videos/{vid}/coding").json()["video"]["youtube_id"] == "X0we8220k74"
+    assert c.post(f"/api/videos/{vid}/coding/actions", json={"t": 1, "team": "home", "player": "X", "type": "pass", "x": 1, "y": 1}).status_code == 400
+    c.put(f"/api/videos/{vid}/coding/setup", json={"home": "Codage Bleus", "away": "Codage Rouges", "date": "2024-08-10",
+                                                   "competition": "Test codage", "kickoff1_s": 100, "kickoff2_s": 3000})
+    c.put(f"/api/videos/{vid}/coding/roster", json={"home": [{"name": "Coder Neuf", "number": 9, "position": "ST", "out_min": 70},
+                                                              {"name": "Coder Sub", "starter": False, "in_min": 70}],
+                                                     "away": [{"name": "Coder Quatre", "number": 4, "position": "CB"}]})
+    bad = c.post(f"/api/videos/{vid}/coding/actions", json={"t": 200, "team": "home", "player": "Coder Neuf", "type": "pass", "x": 50, "y": 50})
+    assert bad.status_code == 400  # a pass needs an end point
+    acts = [
+        {"t": 400, "team": "home", "player": "Coder Neuf", "type": "pass", "outcome": "complete", "x": 50, "y": 40, "end_x": 70, "end_y": 45},
+        {"t": 460, "team": "home", "player": "Coder Neuf", "type": "pass", "outcome": "incomplete", "x": 60, "y": 30, "end_x": 85, "end_y": 50},
+        {"t": 900, "team": "home", "player": "Coder Neuf", "type": "shot", "outcome": "goal", "x": 90, "y": 50, "body_part": "head"},
+        {"t": 3100, "team": "home", "player": "Coder Neuf", "type": "pressure", "x": 80, "y": 20},
+        {"t": 3200, "team": "away", "player": "Coder Quatre", "type": "tackle", "outcome": "won", "x": 20, "y": 60},
+    ]
+    ids = [c.post(f"/api/videos/{vid}/coding/actions", json=a).json()["id"] for a in acts]
+    pub = c.post(f"/api/videos/{vid}/coding/publish").json()
+    assert pub["rows"]["events"] == 5 and "team" not in pub["rows"]           # targeted coding: no team totals
+    assert "Sh" in pub["stats"] and "Int" not in pub["stats"]
+    pid = next(p["id"] for p in c.get("/api/players").json() if p["name"] == "Coder Neuf")
+    m = c.get(f"/api/players/{pid}/maps").json()
+    assert m["available"] and m["events"] == 4 and m["minutes"] == 70
+    shot = m["shots"]["shots"][0]
+    assert shot["xg"] is None and shot["outcome"] == "goal"                  # no invented xG
+    assert m["heatmaps"]["layers"]["pressing"]["n"] == 1
+    assert c.get(f"/api/players/{pid}/matches").json()[0]["minutes"] == 70
+    # deleting an action and publishing again replaces the previous publication (no duplicates)
+    c.delete(f"/api/videos/{vid}/coding/actions/{ids[1]}")
+    c.post(f"/api/videos/{vid}/coding/publish")
+    assert c.get(f"/api/players/{pid}/maps").json()["events"] == 3
+    assert len(c.get(f"/api/players/{pid}/matches").json()) == 1
+
+
+def test_minutes_do_not_depend_on_the_last_coded_action():
+    vid = _video()
+    c.put(f"/api/videos/{vid}/coding/setup", json={"home": "Min A", "away": "Min B", "date": "2024-08-11", "kickoff1_s": 0})
+    c.put(f"/api/videos/{vid}/coding/roster", json={"home": [{"name": "Min Titulaire", "position": "CM"}], "away": []})
+    c.post(f"/api/videos/{vid}/coding/actions", json={"t": 30, "team": "home", "player": "Min Titulaire", "type": "recovery", "x": 40, "y": 40})
+    c.post(f"/api/videos/{vid}/coding/publish")
+    pid = next(p["id"] for p in c.get("/api/players").json() if p["name"] == "Min Titulaire")
+    assert c.get(f"/api/players/{pid}/matches").json()[0]["minutes"] == 90
+
+
+def test_publish_requires_kickoff():
+    vid = _video()
+    c.put(f"/api/videos/{vid}/coding/setup", json={"home": "K A", "away": "K B", "date": "2024-08-10"})
+    c.put(f"/api/videos/{vid}/coding/roster", json={"home": [{"name": "K Un"}], "away": []})
+    c.post(f"/api/videos/{vid}/coding/actions", json={"t": 10, "team": "home", "player": "K Un", "type": "recovery", "x": 40, "y": 40})
+    r = c.post(f"/api/videos/{vid}/coding/publish")
+    assert r.status_code == 400 and "coup d'envoi" in r.json()["detail"]

@@ -749,6 +749,10 @@ from .player_routes import router as player_router  # noqa: E402
 
 app.include_router(player_router)
 
+from .coding_routes import router as coding_router  # noqa: E402
+
+app.include_router(coding_router)
+
 
 # ---------------------------------------------------------------- production: serve the built frontend
 STATIC_DIR = Path(os.environ.get("FI_STATIC_DIR", Path(__file__).resolve().parent.parent / "static"))

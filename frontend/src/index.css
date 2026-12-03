@@ -386,3 +386,13 @@ code { font-size: 12px; background: var(--surface-2); padding: 1px 6px; border-r
 .mapping { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .map-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 select.sm { padding: 4px 8px; font-size: 12px; }
+/* video coding */
+.yt { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; display: block; }
+.yt iframe { width: 100%; height: 100%; border: 0; display: block; }
+.roster-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+.roster-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.roster-row input { flex: 1 1 70px; min-width: 0; }
+.roster-row input:first-child { flex: 3 1 140px; }
+.coded-list { display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow-y: auto; }
+.coded { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.chip:disabled { opacity: .45; cursor: not-allowed; }

@@ -149,7 +149,8 @@ def convert_match(match: dict, events: list[dict], lineups: list[dict], competit
         elif t == "Shot":
             s = e["shot"]
             o = s["outcome"]["name"]
-            xg = s.get("statsbomb_xg") or 0.0
+            xg_raw = s.get("statsbomb_xg")
+            xg = xg_raw or 0.0  # sums only; a shot without provider xG keeps xG = None on the event
             pen = s["type"]["name"] == "Penalty"
             add(pname, "Sh"); add(pname, "xG", xg); add(pname, "npxG", 0 if pen else xg); add(pname, "SoT", o in ON_TARGET)
             if o == "Goal":
@@ -160,7 +161,7 @@ def convert_match(match: dict, events: list[dict], lineups: list[dict], competit
                 add(pname, "Touches in Box")
             team[tname]["Shots"] += 1; team[tname]["SoT"] += o in ON_TARGET; team[tname]["xG"] += xg
             body = (s.get("body_part") or {}).get("name", "")
-            ev = {"Type": "shot", "xG": round(xg, 4),
+            ev = {"Type": "shot", "xG": round(xg_raw, 4) if xg_raw is not None else None,
                   "Outcome": "goal" if o == "Goal" else "saved" if o in ON_TARGET else "blocked" if o == "Blocked" else "off_target",
                   "Body Part": {"Head": "head", "Left Foot": "left_foot", "Right Foot": "right_foot"}.get(body, "other"),
                   "Situation": {"Penalty": "penalty", "Free Kick": "set_piece", "Corner": "set_piece"}.get(
