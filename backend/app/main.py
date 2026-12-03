@@ -383,6 +383,12 @@ def delete_file(file_id: int, db: Session = Depends(get_db)):
         counts[model.__tablename__] = r.rowcount
     if f.stored_path:
         Path(f.stored_path).unlink(missing_ok=True)
+    vid = (f.meta or {}).get("video_id")
+    if vid and (va := db.get(VideoAsset, vid)) and va.stored_path == f.stored_path:
+        for t in db.scalars(select(VideoTag).where(VideoTag.video_id == vid)):
+            db.delete(t)
+        db.delete(va)
+        counts["video_assets"] = 1
     db.delete(f)
     db.commit()
     return {"deleted": file_id, "rows_removed": counts}

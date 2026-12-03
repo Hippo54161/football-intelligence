@@ -5,18 +5,20 @@ import ClubPage from './pages/ClubPage'
 import AiPage from './pages/AiPage'
 import AnalystPage from './pages/AnalystPage'
 import VideoCoding from './pages/VideoCoding'
+import VisionPage from './pages/VisionPage'
 import DataCenter from './pages/DataCenter'
 import PlayerPage from './pages/PlayerPage'
 import ScoutingPage from './pages/ScoutingPage'
 import { Card } from './ui'
 
-type Tab = 'home' | 'club' | 'player' | 'scouting' | 'data' | 'coding' | 'analyst' | 'ai'
+type Tab = 'home' | 'club' | 'player' | 'scouting' | 'data' | 'coding' | 'vision' | 'analyst' | 'ai'
 const ICONS: Record<Tab, string> = {
   home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   club: 'M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z',
   player: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0',
   scouting: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 17l-4.3-4.3',
   coding: 'M4 5h16v14H4zM10 9l5 3-5 3z',
+  vision: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   analyst: 'M4 5h16v11H8l-4 4zM8 13V10M12 13V8M16 13v-2',
   ai: 'M12 2l2.4 5.6L20 10l-5.6 2.4L12 18l-2.4-5.6L4 10l5.6-2.4z M19 15l1 2 2 1-2 1-1 2-1-2-2-1 2-1z',
   data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
@@ -25,7 +27,7 @@ const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: 'home', label: 'Accueil', hint: 'Vue d\'ensemble' }, { id: 'club', label: 'Club Intelligence', hint: 'Performance collective' },
   { id: 'player', label: 'Player Intelligence', hint: 'Performance individuelle' }, { id: 'scouting', label: 'Scouting', hint: 'Recrutement' },
   { id: 'data', label: 'Data Center', hint: 'Imports & sources' },
-  { id: 'coding', label: 'Codage vidéo', hint: 'YouTube ou fichier → événements' }, { id: 'analyst', label: 'AI Football Analyst', hint: 'Questions → analyses (gratuit, local)' },
+  { id: 'coding', label: 'Codage vidéo', hint: 'YouTube ou fichier → événements' }, { id: 'vision', label: 'Détection auto', hint: 'Fichier vidéo → joueurs, équipes, positions' }, { id: 'analyst', label: 'AI Football Analyst', hint: 'Questions → analyses (gratuit, local)' },
   { id: 'ai', label: 'Assistant IA', hint: 'StatsBomb gratuit · Claude optionnel (payant)' },
 ]
 
@@ -121,6 +123,7 @@ export default function App() {
         {tab === 'scouting' && <ScoutingPage openPlayer={openPlayer} />}
         {tab === 'data' && <DataCenter />}
         {tab === 'coding' && <VideoCoding />}
+        {tab === 'vision' && <VisionPage />}
         {tab === 'analyst' && <AnalystPage />}
         {tab === 'ai' && <AiPage />}
       </main>

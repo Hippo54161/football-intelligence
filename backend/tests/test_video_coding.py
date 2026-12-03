@@ -88,3 +88,20 @@ def test_pass_receiver_is_inferred_only_from_the_next_teammate_action():
         {"t": 70, "team": "home", "player": "E", "type": "shot"},
     ]
     assert [inferred_recipient(acts, a) for a in acts if a["type"] == "pass"] == ["B", None, None, None]
+
+
+def test_vision_summary_only_for_stored_files():
+    vid = _video()   # a YouTube link: no file, no frames to analyse
+    body = {"model": "yolox_tiny", "backend": "wasm", "from_s": 0, "to_s": 10, "fps": 2, "frames": 21, "ms_per_frame": 120,
+            "calibrated": False, "tracks": [{"id": 1, "team": 0, "seconds": 9.5, "distance_m": None}]}
+    assert c.put(f"/api/videos/{vid}/vision", json=body).status_code == 400
+    assert c.get(f"/api/videos/{vid}/vision").json() == {"available": False}
+
+
+def test_deleting_a_video_file_removes_its_video_record():
+    r = c.post("/api/import", files=[("files", ("clip_suppr.mp4", b"\x00\x00\x00\x18ftypmp42", "video/mp4"))]).json()["results"][0]
+    vid = r["video_id"]
+    assert any(v["id"] == vid for v in c.get("/api/videos").json())
+    out = c.delete(f"/api/files/{r['file_id']}").json()
+    assert out["rows_removed"].get("video_assets") == 1
+    assert not any(v["id"] == vid for v in c.get("/api/videos").json())

@@ -4,7 +4,7 @@ import { Card, Empty } from '../ui'
 
 const STATUS: Record<string, string> = {
   processed: 'Traité', partial: 'Partiel', failed: 'Échec', not_analyzed: 'Non analysé', pending: 'En attente',
-  skipped: 'Ignoré', used: 'Utilisé', already_imported: 'Déjà importé',
+  skipped: 'Ignoré', used: 'Utilisé', already_imported: 'Déjà importé', stored_not_analyzed: 'Vidéo stockée',
 }
 
 const CATEGORIES: Record<string, string> = {

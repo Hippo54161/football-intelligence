@@ -356,3 +356,41 @@ def publish(vid: int, db: Session = Depends(get_db)):
                                                       "actions": len(c["actions"]), "scope": s.get("scope"), "stats": sorted(keep_p)}}
     db.commit()
     return v.meta["coding_published"]
+
+
+# ------------------------------------------------------------------ automatic detection results
+class VisionSummary(BaseModel):
+    """Summary of an in-browser detection run (estimates). Raw frames never reach the engine."""
+    model: str
+    backend: str
+    from_s: float
+    to_s: float
+    fps: float
+    frames: int
+    ms_per_frame: float
+    calibrated: bool
+    teams: dict = {}
+    tracks: list[dict] = []
+    heat: dict = {}
+    ball_detections: int = 0
+
+
+@router.put("/videos/{vid}/vision")
+def put_vision(vid: int, body: VisionSummary, db: Session = Depends(get_db)):
+    v = _video(db, vid)
+    if not v.stored_path:
+        raise HTTPException(400, "La détection automatique ne s'applique qu'aux fichiers vidéo importés")
+    if len(body.tracks) > 2000:
+        raise HTTPException(400, "Trop de pistes : réduisez la plage analysée")
+    data = {**body.model_dump(), "saved_at": datetime.utcnow().isoformat(), "data_class": "estimated",
+            "method": "Détection YOLOX (Apache-2.0) image par image, suivi par recouvrement, équipes par couleur de maillot ; "
+                      "positions en mètres uniquement après calibrage d'une caméra fixe."}
+    v.meta = {**(v.meta or {}), "vision": data}
+    db.commit()
+    return {"saved": True, "tracks": len(body.tracks)}
+
+
+@router.get("/videos/{vid}/vision")
+def get_vision(vid: int, db: Session = Depends(get_db)):
+    v = _video(db, vid)
+    return (v.meta or {}).get("vision") or {"available": False}

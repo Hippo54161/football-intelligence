@@ -25,3 +25,7 @@ backend/demo_data/
 frontend/public/engine/app.zip
 frontend/public/engine/manifest.json
 frontend/public/engine/wheels/
+
+# vision runtime (downloaded / copied by frontend/scripts/fetch-models.mjs)
+frontend/public/models/
+frontend/public/ort/
