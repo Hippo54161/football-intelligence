@@ -73,3 +73,18 @@ def test_publish_requires_kickoff():
     c.post(f"/api/videos/{vid}/coding/actions", json={"t": 10, "team": "home", "player": "K Un", "type": "recovery", "x": 40, "y": 40})
     r = c.post(f"/api/videos/{vid}/coding/publish")
     assert r.status_code == 400 and "coup d'envoi" in r.json()["detail"]
+
+
+def test_pass_receiver_is_inferred_only_from_the_next_teammate_action():
+    from app.coding_routes import inferred_recipient
+    acts = [
+        {"t": 10, "team": "home", "player": "A", "type": "pass", "outcome": "complete"},
+        {"t": 12, "team": "home", "player": "B", "type": "carry"},
+        {"t": 20, "team": "home", "player": "B", "type": "pass", "outcome": "complete"},
+        {"t": 21, "team": "away", "player": "Z", "type": "interception"},
+        {"t": 30, "team": "home", "player": "C", "type": "pass", "outcome": "incomplete"},
+        {"t": 31, "team": "home", "player": "D", "type": "recovery"},
+        {"t": 40, "team": "home", "player": "D", "type": "pass", "outcome": "complete"},
+        {"t": 70, "team": "home", "player": "E", "type": "shot"},
+    ]
+    assert [inferred_recipient(acts, a) for a in acts if a["type"] == "pass"] == ["B", None, None, None]

@@ -5,12 +5,13 @@ import { api, type Any } from '../api'
 import { videoUrl } from '../engine'
 import { mx, my, Pitch } from '../pitch'
 import { Card, Empty } from '../ui'
+import { checks, KEY_HELP, KEYMAP, liveStats, matchMinute, parseRoster } from '../analyst/coding-assist'
 
 type Side = 'home' | 'away'
 type Player = { name: string; number: number | null; position: string | null; starter: boolean; in_min: number | null; out_min: number | null }
 type Coding = { video: Any; action_types: Record<string, string>; setup: Any; roster: Record<Side, Player[]>; actions: Any[]; published: Any }
 /** One interface over the YouTube player and a native <video>. */
-type Clock = { now: () => number; seek: (t: number) => void }
+type Clock = { now: () => number; seek: (t: number) => void; playing: () => boolean; play: () => void; pause: () => void }
 
 const OUTCOMES: Record<string, { v: string; label: string }[]> = {
   pass: [{ v: 'complete', label: 'réussie' }, { v: 'incomplete', label: 'ratée' }],
@@ -145,7 +146,10 @@ function VideoPlayer({ c, clockRef }: { c: Coding; clockRef: MutableRefObject<Cl
   }, [c.video.id, c.video.youtube_id, c.video.has_file])
   useEffect(() => {
     if (!c.video.youtube_id) {
-      clockRef.current = { now: () => video.current?.currentTime ?? 0, seek: (t) => { if (video.current) video.current.currentTime = t } }
+      clockRef.current = {
+        now: () => video.current?.currentTime ?? 0, seek: (t) => { if (video.current) video.current.currentTime = t },
+        playing: () => !!video.current && !video.current.paused, play: () => { video.current?.play() }, pause: () => video.current?.pause(),
+      }
       return
     }
     let player: Any = null
@@ -160,7 +164,10 @@ function VideoPlayer({ c, clockRef }: { c: Coding; clockRef: MutableRefObject<Cl
           ? 'Le propriétaire de cette vidéo interdit sa lecture hors de YouTube : ouvrez-la dans un autre onglet et codez en reportant le temps affiché.'
           : `Erreur du lecteur YouTube (${e.data}).`) },
       })
-      clockRef.current = { now: () => player?.getCurrentTime?.() ?? 0, seek: (t) => player?.seekTo?.(t, true) }
+      clockRef.current = {
+        now: () => player?.getCurrentTime?.() ?? 0, seek: (t) => player?.seekTo?.(t, true),
+        playing: () => player?.getPlayerState?.() === 1, play: () => player?.playVideo?.(), pause: () => player?.pauseVideo?.(),
+      }
     }).catch(() => setFail('Lecteur YouTube indisponible (connexion ?).'))
     return () => { alive = false; player?.destroy?.() }
   }, [c.video.youtube_id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -219,6 +226,24 @@ function RosterForm({ vid, c, onSaved }: { vid: number; c: Coding; onSaved: () =
   const empty: Player = { name: '', number: null, position: '', starter: true, in_min: null, out_min: null }
   const upd = (side: Side, i: number, patch: Partial<Player>) => setR({ ...r, [side]: r[side].map((p, j) => (j === i ? { ...p, ...patch } : p)) })
   const num = (v: string) => (v === '' ? null : +v)
+  const [paste, setPaste] = useState<Record<Side, string>>({ home: '', away: '' })
+  const [pasteMsg, setPasteMsg] = useState<Record<Side, string>>({ home: '', away: '' })
+  const addPasted = (side: Side) => {
+    const { players, errors } = parseRoster(paste[side])
+    const byName = new Map(players.map((p) => [p.name.toLowerCase(), p]))
+    let completed = 0
+    // Existing players keep what was entered; empty fields are filled from the pasted line.
+    const merged = r[side].filter((p) => p.name.trim()).map((p) => {
+      const q = byName.get(p.name.toLowerCase())
+      if (!q) return p
+      byName.delete(p.name.toLowerCase()); completed++
+      return { ...p, number: p.number ?? q.number, position: p.position || q.position, in_min: p.in_min ?? q.in_min, out_min: p.out_min ?? q.out_min }
+    })
+    const fresh = [...byName.values()]
+    setR({ ...r, [side]: [...merged, ...fresh] })
+    setPaste({ ...paste, [side]: '' })
+    setPasteMsg({ ...pasteMsg, [side]: `${fresh.length} joueur(s) ajouté(s)${completed ? `, ${completed} déjà présent(s) complété(s)` : ''}.${errors.length ? ' ' + errors.join(' ') : ''}` })
+  }
   const save = async () => {
     setErr('')
     const clean = { home: r.home.filter((p) => p.name.trim()), away: r.away.filter((p) => p.name.trim()) }
@@ -244,6 +269,14 @@ function RosterForm({ vid, c, onSaved }: { vid: number; c: Coding; onSaved: () =
                 <button className="btn ghost sm" onClick={() => setR({ ...r, [side]: r[side].filter((_, j) => j !== i) })} title="Retirer">✕</button>
               </div>))}
             <button className="chip" onClick={() => setR({ ...r, [side]: [...r[side], { ...empty }] })}>+ joueur</button>
+            <details className="paste" open={!r[side].length}>
+              <summary className="small">Coller une liste (une ligne par joueur)</summary>
+              <textarea rows={6} value={paste[side]} onChange={(e) => setPaste({ ...paste, [side]: e.target.value })}
+                placeholder={'31 Ederson GK\n9 Erling Haaland ST 85\n10 Jack Grealish LW R 70'} />
+              <p className="small muted">Format : numéro, nom, poste (GK, CB, CM, ST… ou DC, MC, BU…), « R » pour un remplaçant, puis minute d'entrée et de sortie.</p>
+              <button className="btn ghost sm" disabled={!paste[side].trim()} onClick={() => addPasted(side)}>Ajouter la liste</button>
+              {pasteMsg[side] && <p className="small">{pasteMsg[side]}</p>}
+            </details>
           </div>))}
       </div>
       {err && <div className="error">{err}</div>}
@@ -251,6 +284,7 @@ function RosterForm({ vid, c, onSaved }: { vid: number; c: Coding; onSaved: () =
     </Card>
   )
 }
+
 
 function CodePanel({ vid, c, clock, onChange }: { vid: number; c: Coding; clock: MutableRefObject<Clock | null>; onChange: () => void }) {
   const [team, setTeam] = useState<Side>('home')
@@ -261,11 +295,67 @@ function CodePanel({ vid, c, clock, onChange }: { vid: number; c: Coding; clock:
   const [start, setStart] = useState<{ x: number; y: number } | null>(null)
   const [opts, setOpts] = useState<Any>({ key_pass: false, assist: false, body_part: 'right_foot', situation: 'open_play' })
   const [err, setErr] = useState('')
+  const [digits, setDigits] = useState('')
+  const [autoPause, setAutoPause] = useState(true)
+  const [lastId, setLastId] = useState<string | null>(null)
+  const resume = useRef(false)
+  const digitsRef = useRef('')
+  const typeRef = useRef('')
+  const outcomeRef = useRef('')
+  const setDigitsBoth = (d: string) => { digitsRef.current = d; setDigits(d) }
   const roster = c.roster[team]
   const teamName = team === 'home' ? c.setup.home : c.setup.away
+  const stats = liveStats(c.actions)
+  const issues = checks(c.actions, c.roster, c.setup)
 
-  const chooseType = (k: string) => { setType(k); setOutcome(OUTCOMES[k]?.[0]?.v ?? ''); setStart(null); setT(now10(clock)) }
-  const reset = () => { setType(''); setStart(null); setT(null); setOpts({ ...opts, key_pass: false, assist: false }) }
+  const chooseType = (k: string) => {
+    typeRef.current = k; outcomeRef.current = OUTCOMES[k]?.[0]?.v ?? ''
+    setType(k); setOutcome(outcomeRef.current); setStart(null); setT(now10(clock)); setErr('')
+    if (autoPause && clock.current?.playing()) { resume.current = true; clock.current.pause() }
+  }
+  const reset = (andResume = false) => {
+    typeRef.current = ''; setType(''); setStart(null); setT(null); setOpts((o: Any) => ({ ...o, key_pass: false, assist: false }))
+    if (andResume && resume.current) clock.current?.play()
+    resume.current = false
+  }
+  const pickByNumber = (n: number) => {
+    const p = roster.find((r) => r.number === n)
+    if (p) { setPlayer(p.name); setErr('') } else setErr(`Aucun joueur n°${n} chez ${teamName}.`)
+  }
+  const removeLast = async () => {
+    const id = lastId ?? c.actions.at(-1)?.id
+    if (!id) return
+    await api.del(`/videos/${vid}/coding/actions/${id}`); setLastId(null); onChange()
+  }
+
+  // Keyboard shortcuts (ignored while typing in a field).
+  const state = useRef({ team })
+  state.current = { team }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return
+      const st = state.current
+      const k = e.key.toLowerCase()
+      if (e.key === ' ') { e.preventDefault(); if (clock.current?.playing()) clock.current.pause(); else clock.current?.play(); return }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault(); const d = (e.shiftKey ? 10 : 2) * (e.key === 'ArrowLeft' ? -1 : 1)
+        clock.current?.seek(Math.max(0, (clock.current?.now() ?? 0) + d)); return
+      }
+      if (/^[0-9]$/.test(e.key)) { setDigitsBoth((digitsRef.current + e.key).slice(-2)); return }
+      if (e.key === 'Enter' && digitsRef.current) { pickByNumber(+digitsRef.current); setDigitsBoth(''); return }
+      if (e.key === 'Tab') { e.preventDefault(); setTeam(st.team === 'home' ? 'away' : 'home'); setPlayer(''); setDigitsBoth(''); return }
+      if (e.key === 'Escape') { reset(true); setDigitsBoth(''); return }
+      if (k === 'o' && typeRef.current && OUTCOMES[typeRef.current]) {
+        const list = OUTCOMES[typeRef.current]; const i = list.findIndex((o) => o.v === outcomeRef.current)
+        outcomeRef.current = list[(i + 1) % list.length].v; setOutcome(outcomeRef.current); return
+      }
+      if (k === 'z') { removeLast(); return }
+      if (KEYMAP[k] && !e.ctrlKey && !e.metaKey && !e.altKey) chooseType(KEYMAP[k])
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }) // re-bound each render: handlers read the latest roster and options
 
   const click = async (e: MouseEvent<SVGRectElement>) => {
     if (!type || !player) { setErr('Choisissez un joueur et un type d\'action, puis cliquez sur le terrain.'); return }
@@ -280,25 +370,31 @@ function CodePanel({ vid, c, clock, onChange }: { vid: number; c: Coding; clock:
     if (type === 'pass') Object.assign(body, { key_pass: opts.key_pass, assist: opts.assist })
     if (type === 'shot') Object.assign(body, { body_part: opts.body_part, situation: opts.situation })
     setErr('')
-    try { await api.post(`/videos/${vid}/coding/actions`, body); reset(); onChange() } catch (er) { setErr(String(er)) }
+    try { const a = await api.post(`/videos/${vid}/coding/actions`, body); setLastId(a.id); reset(true); onChange() } catch (er) { setErr(String(er)) }
   }
   const mine = c.actions.filter((a) => a.team === team)
+  const minute = t != null ? matchMinute(t, c.setup) : null
   return (
     <>
       <Card title="3. Codage" span={2}>
-        <div className="chips">
+        <div className="chips" style={{ alignItems: 'center' }}>
           {(['home', 'away'] as Side[]).map((s) => <button key={s} className={`chip ${team === s ? 'on' : ''}`} onClick={() => { setTeam(s); setPlayer('') }}>{s === 'home' ? c.setup.home : c.setup.away}</button>)}
+          <label className="small"><input type="checkbox" checked={autoPause} onChange={(e) => setAutoPause(e.target.checked)} /> pause automatique pendant la saisie</label>
+          {digits && <span className="badge">n° {digits} + Entrée</span>}
         </div>
         <div className="chips" style={{ marginTop: 8 }}>
           {roster.length ? roster.map((p) => <button key={p.name} className={`chip ${player === p.name ? 'on' : ''}`} onClick={() => setPlayer(p.name)}>{p.number != null ? `${p.number} · ` : ''}{p.name}</button>)
             : <span className="small muted">Aucun joueur dans cet effectif (étape 2).</span>}
         </div>
         <div className="chips" style={{ marginTop: 8 }}>
-          {Object.entries(c.action_types).map(([k, v]) => <button key={k} className={`chip ${type === k ? 'on' : ''}`} onClick={() => chooseType(k)}>{v}</button>)}
+          {Object.entries(c.action_types).map(([k, v]) => {
+            const key = Object.entries(KEYMAP).find(([, tp]) => tp === k)?.[0]
+            return <button key={k} className={`chip ${type === k ? 'on' : ''}`} onClick={() => chooseType(k)}>{v}{key ? <kbd>{key.toUpperCase()}</kbd> : null}</button>
+          })}
         </div>
         {type && (
           <div className="chips" style={{ marginTop: 8, alignItems: 'center' }}>
-            {(OUTCOMES[type] ?? []).map((o) => <button key={o.v} className={`chip ${outcome === o.v ? 'on' : ''}`} onClick={() => setOutcome(o.v)}>{o.label}</button>)}
+            {(OUTCOMES[type] ?? []).map((o) => <button key={o.v} className={`chip ${outcome === o.v ? 'on' : ''}`} onClick={() => { outcomeRef.current = o.v; setOutcome(o.v) }}>{o.label}</button>)}
             {type === 'pass' && <>
               <label className="small"><input type="checkbox" checked={opts.key_pass} onChange={(e) => setOpts({ ...opts, key_pass: e.target.checked })} /> passe clé</label>
               <label className="small"><input type="checkbox" checked={opts.assist} onChange={(e) => setOpts({ ...opts, assist: e.target.checked })} /> passe décisive</label></>}
@@ -307,11 +403,11 @@ function CodePanel({ vid, c, clock, onChange }: { vid: number; c: Coding; clock:
                 <option value="right_foot">pied droit</option><option value="left_foot">pied gauche</option><option value="head">tête</option><option value="other">autre</option></select>
               <select className="sm" value={opts.situation} onChange={(e) => setOpts({ ...opts, situation: e.target.value })}>
                 <option value="open_play">jeu ouvert</option><option value="penalty">penalty</option><option value="free_kick">coup franc</option><option value="corner">corner</option></select></>}
-            <span className="small muted">moment : {t != null ? hhmmss(t) : '—'}</span>
-            <button className="chip" onClick={reset}>annuler</button>
+            <span className="small muted">moment : {t != null ? `${hhmmss(t)} (${minute?.minute}e min, ${minute?.period === 1 ? '1re' : '2e'} MT)` : '—'}</span>
+            <button className="chip" onClick={() => reset(true)}>annuler (Échap)</button>
           </div>)}
         <p className="small">
-          {!player ? 'Choisissez un joueur.' : !type ? 'Choisissez le type d\'action au moment où elle se produit : le temps vidéo est relevé à ce moment.'
+          {!player ? 'Choisissez un joueur (clic ou numéro de maillot + Entrée).' : !type ? 'Au moment de l\'action, choisissez son type (clic ou touche) : le temps vidéo est relevé et la vidéo se met en pause.'
             : NEEDS_END.has(type) && !start ? 'Cliquez le point de départ sur le terrain.' : NEEDS_END.has(type) ? 'Cliquez le point d\'arrivée.' : 'Cliquez l\'endroit de l\'action sur le terrain.'}
           {' '}<span className="muted">Terrain orienté avec {teamName} attaquant vers la droite.</span>
         </p>
@@ -325,6 +421,9 @@ function CodePanel({ vid, c, clock, onChange }: { vid: number; c: Coding; clock:
           <rect x={0} y={0} width={105} height={68} fill="transparent" style={{ cursor: type && player ? 'crosshair' : 'default' }} onClick={click} />
         </Pitch>
         {err && <div className="error">{err}</div>}
+        <details className="small"><summary>Raccourcis clavier</summary>
+          <table className="tbl"><tbody>{KEY_HELP.map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody></table>
+        </details>
       </Card>
       <Card title={`Actions codées (${c.actions.length})`}>
         {!c.actions.length ? <Empty>Aucune action.</Empty> : (
@@ -337,6 +436,36 @@ function CodePanel({ vid, c, clock, onChange }: { vid: number; c: Coding; clock:
               </div>))}
           </div>)}
       </Card>
+      <Card title="Statistiques en direct" span={2}>
+        <div className="stats">
+          {(['home', 'away'] as Side[]).map((s) => {
+            const tm = stats.teams[s]
+            return (
+              <div key={s} className="stat">
+                <div className="stat-l">{s === 'home' ? c.setup.home : c.setup.away}</div>
+                <div className="stat-v">{tm.total} actions</div>
+                <div className="stat-s">{tm.passes} passes ({tm.passes ? Math.round((tm.passes_ok / tm.passes) * 100) : 0} % réussies) · {tm.shots} tirs · {tm.goals} but(s)</div>
+              </div>)
+          })}
+        </div>
+        {stats.players.length ? (
+          <div style={{ overflowX: 'auto' }}>
+            <table className="tbl">
+              <thead><tr><th>Joueur</th><th>Équipe</th><th>Actions</th><th>Passes (réussies)</th><th>Tirs</th><th>Buts</th><th>Déf.</th><th>Pressings</th></tr></thead>
+              <tbody>{stats.players.map((p) => (
+                <tr key={`${p.team}${p.player}`}><td>{p.player}</td><td className="small">{p.team === 'home' ? c.setup.home : c.setup.away}</td><td>{p.total}</td>
+                  <td>{p.passes} ({p.passes_ok})</td><td>{p.shots}</td><td>{p.goals}</td><td>{p.def}</td><td>{p.pressures}</td></tr>))}</tbody>
+            </table>
+          </div>) : <Empty>Les comptages apparaissent dès la première action codée.</Empty>}
+        <p className="small muted">Comptages des seules actions codées : ce ne sont des totaux de match que si le codage est complet.</p>
+      </Card>
+      <Card title={`Contrôles (${issues.length})`}>
+        {!issues.length ? <p className="small good-t">Aucune incohérence détectée.</p> : (
+          <ul className="alerts">{issues.map((i, k) => (
+            <li key={k} className={i.level === 'error' ? 'bad-t' : i.level === 'warning' ? 'warn' : 'muted'}>
+              {i.message}{i.t != null && <> <button className="chip" onClick={() => clock.current?.seek(Math.max(0, i.t! - 3))}>▶ {hhmmss(i.t)}</button></>}
+            </li>))}</ul>)}
+      </Card>
     </>
   )
 }
@@ -348,6 +477,7 @@ function Publish({ vid, c, onDone, setMsg }: { vid: number; c: Coding; onDone: (
     try {
       const r = await api.post(`/videos/${vid}/coding/publish`, {})
       setMsg(`Publié : ${r.rows.events ?? 0} événement(s), ${r.rows.players ?? 0} ligne(s) joueur${r.rows.team ? `, ${r.rows.team} ligne(s) équipe` : ''}. `
+        + (r.inferred_recipients ? `${r.inferred_recipients} receveur(s) de passe déduit(s) de l'action suivante du coéquipier. ` : '')
         + `Statistiques publiées : ${r.stats.map((k: string) => STAT_LABELS[k] ?? k).join(', ') || 'aucune (événements uniquement)'}. Pas d'xG : il n'est pas mesurable par codage.`)
       onDone()
     } catch (e) { setMsg(String(e)) }

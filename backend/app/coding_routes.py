@@ -205,6 +205,22 @@ def delete_action(vid: int, aid: str, db: Session = Depends(get_db)):
     return {"deleted": aid}
 
 
+def inferred_recipient(ordered: list[dict], a: dict, window_s: float = 15.0) -> str | None:
+    """Receiver of a completed pass = player of the same team who makes the next coded action within
+    `window_s` seconds, if no opponent action comes in between. Returns None otherwise (no guess)."""
+    if a.get("outcome") == "incomplete":
+        return None
+    i = next(k for k, x in enumerate(ordered) if x is a)
+    for b in ordered[i + 1:]:
+        if b["t"] - a["t"] > window_s:
+            return None
+        if b["team"] != a["team"]:
+            return None
+        if b["player"] != a["player"]:
+            return b["player"]
+    return None
+
+
 def to_statsbomb(c: dict) -> tuple[dict, list[dict], list[dict]]:
     """Coded actions -> StatsBomb-shaped (match, events, lineups) for the shared converter."""
     s = c["setup"]
@@ -218,7 +234,8 @@ def to_statsbomb(c: dict) -> tuple[dict, list[dict], list[dict]]:
             events.append({"id": f"xi-{side}", "index": len(events) + 1, "period": 1, "minute": 0, "second": 0,
                            "type": {"name": "Starting XI"}, "team": {"name": names[side]}, "tactics": {"formation": int(f)}})
     outcome_shot = {"goal": "Goal", "on_target": "Saved", "off_target": "Off T", "blocked": "Blocked"}
-    for a in c["actions"]:
+    ordered = sorted(c["actions"], key=lambda a: a["t"])
+    for a in ordered:
         period, minute, second = clock(a["t"], s)
         loc = [a["x"] * 1.2, a["y"] * 0.8]
         end = [a["end_x"] * 1.2, a["end_y"] * 0.8] if a.get("end_x") is not None else None
@@ -229,6 +246,9 @@ def to_statsbomb(c: dict) -> tuple[dict, list[dict], list[dict]]:
             e["type"] = {"name": "Pass"}
             e["pass"] = {"end_location": end, "outcome": {"name": "Incomplete"} if o == "incomplete" else None,
                          "shot_assist": bool(a.get("key_pass")) and not a.get("assist"), "goal_assist": bool(a.get("assist"))}
+            rec = inferred_recipient(ordered, a)
+            if rec:
+                e["pass"]["recipient"] = {"name": rec}
         elif t == "shot":
             e["type"] = {"name": "Shot"}
             e["shot"] = {"outcome": {"name": outcome_shot.get(o or "", "Off T")},
@@ -329,7 +349,10 @@ def publish(vid: int, db: Session = Depends(get_db)):
     ev = db.scalars(select(Event).where(Event.source_file_id.in_(files or [-1]))).first()
     if ev:
         v.match_id = ev.match_id
+    acts = sorted(c["actions"], key=lambda a: a["t"])
+    n_rec = sum(1 for a in acts if a["type"] == "pass" and inferred_recipient(acts, a))
     v.meta = {**(v.meta or {}), "coding_published": {"at": datetime.utcnow().isoformat(), "files": files, "rows": rows,
+                                                      "inferred_recipients": n_rec,
                                                       "actions": len(c["actions"]), "scope": s.get("scope"), "stats": sorted(keep_p)}}
     db.commit()
     return v.meta["coding_published"]

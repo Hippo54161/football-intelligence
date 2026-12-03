@@ -396,3 +396,6 @@ select.sm { padding: 4px 8px; font-size: 12px; }
 .coded-list { display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow-y: auto; }
 .coded { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .chip:disabled { opacity: .45; cursor: not-allowed; }
+kbd { display: inline-block; margin-left: 6px; padding: 0 5px; font: 600 10.5px/16px ui-monospace, monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; color: var(--text-secondary); background: var(--surface-1); }
+.paste { margin-top: 10px; }
+.paste textarea { width: 100%; box-sizing: border-box; margin: 6px 0; font: 12.5px/1.5 ui-monospace, monospace; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
