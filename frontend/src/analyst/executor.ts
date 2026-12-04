@@ -176,7 +176,7 @@ export async function execute(plan: Plan, names: Map<number, string>, clubNames:
         const weak: Any[] = a.weaknesses.length ? a.weaknesses
           : [...(a.summary ?? [])].filter((m: Any) => m.percentile != null).sort((x: Any, y: Any) => x.percentile - y.percentile).slice(0, 5)
         blocks = [{ kind: 'bars', title: a.weaknesses.length ? `${cname} — faiblesses (centile face aux autres équipes)`
-          : `${cname} — aucune faiblesse nette : ses 5 indicateurs les moins bons (centile)`, data: weak.map((m: Any) => ({ label: m.label, p0: m.percentile })), keys: [{ key: 'p0', name: 'Centile' }] },
+          : `${cname} — aucune faiblesse nette : ses ${weak.length} indicateurs les moins bons (centile)`, data: weak.map((m: Any) => ({ label: m.label, p0: m.percentile })), keys: [{ key: 'p0', name: 'Centile' }] },
           { kind: 'table', title: 'Détail', columns: cols, rows: rows(weak) }]
       } else {
         blocks = [{ kind: 'radar', title: `${cname} — profil (percentiles championnat)`, data: a.summary.map((m: Any) => ({ label: m.label, percentile: m.percentile })) },
