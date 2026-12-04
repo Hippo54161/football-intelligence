@@ -309,6 +309,9 @@ def match_center(db: Session, match_id: int) -> dict:
         st = ln.stats or {}
         p = players.get(ln.player_id)
         lineups[side].append({"player_id": ln.player_id, "name": names.get(ln.player_id, "?"), "position": ln.position or (p.position if p else None),
+                              "full_name": p.name if p else None, "nationality": p.nationality if p else None, "photo_url": p.photo_url if p else None,
+                              "photo_credit": p.photo_credit if p else None, "photo_page": p.photo_page if p else None,
+                              "photo_checked": p.photo_checked if p else None,
                               "shirt": getattr(p, "shirt_number", None) if p else None, "minutes": st.get("minutes"),
                               "starter": st.get("starts") in (1, 1.0, True), **_player_line(by_player.get(ln.player_id, []), model)})
         lineups[side][-1]["rating"] = rating(lineups[side][-1], st.get("minutes"), lineups[side][-1]["position"])

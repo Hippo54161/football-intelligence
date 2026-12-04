@@ -8,7 +8,8 @@ import { DensityLayer, RealPitch as Pitch } from '../viz/RealPitch'
 import { zones } from '../viz/density'
 import EventExplorer from './match/EventExplorer'
 import { GoalMouth, PlayerDetail, Segments, ShotDetail } from './match/Advanced'
-import { Card, Empty, Limits } from '../ui'
+import { Avatar, Card, Empty, Limits } from '../ui'
+import { ensurePhotos } from '../photos'
 
 type Side = 'home' | 'away'
 type Tab = 'overview' | 'lineups' | 'explorer' | 'shots' | 'players' | 'networks' | 'defence'
@@ -48,6 +49,13 @@ function MatchView({ mid }: { mid: number }) {
   const [focus, setFocus] = useState<{ id: number; side: Side } | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => { api.get(`/matches/${mid}/center`).then(setD).catch((e) => setErr(String(e))) }, [mid])
+  useEffect(() => {   // free photos (Wikimedia Commons) for both squads, looked up once per player
+    if (!d?.lineups) return
+    const all = [...d.lineups.home, ...d.lineups.away].map((p: Any) => ({ ...p, id: p.player_id, short_name: p.name, name: p.full_name ?? p.name }))
+    ensurePhotos(all, (pid, photo) => setD((cur: Any) => cur && ({ ...cur, lineups: Object.fromEntries((['home', 'away'] as Side[]).map((s) =>
+      [s, cur.lineups[s].map((x: Any) => (x.player_id === pid ? { ...x, ...photo, photo_checked: 'now' } : x))])) })))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d?.match?.id])
   if (err) return <Card span={3}><div className="error">{err}</div></Card>
   if (!d) return <Card span={3}><div className="loading">Chargement du match…</div></Card>
   const m = d.match
@@ -229,12 +237,12 @@ function Players({ d, mid, focus }: { d: Any; mid: number; focus: { id: number; 
               <thead><tr><th>Joueur</th><th>Poste</th>{COLS.map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
               <tbody>{d.lineups[side].map((p: Any) => (
                 <tr key={p.player_id} className={`hit${sel?.id === p.player_id ? ' sel' : ''}${p.starter ? '' : ' sub'}`} onClick={() => setSel({ id: p.player_id, side })}>
-                  <td><i className="sw" style={{ background: TEAM_COLOR[side] }} />{p.shirt != null ? `${p.shirt} · ` : ''}<b>{p.name}</b>{p.starter ? '' : ' (entré)'}</td>
+                  <td><span className="pl-cell"><Avatar name={p.name} url={p.photo_url} credit={p.photo_credit} size={26} /><span><i className="sw" style={{ background: TEAM_COLOR[side] }} />{p.shirt != null ? `${p.shirt} · ` : ''}<b>{p.name}</b>{p.starter ? '' : ' (entré)'}</span></span></td>
                   <td>{p.position ?? '—'}</td>{COLS.map(([k, , f]) => <td key={k}>{f(p)}</td>)}
                 </tr>))}</tbody>
             </table>
           </div>
-          <p className="small muted">Cliquez sur un joueur pour ses cartes du match : heatmap, passes réussies et ratées, tirs, actions défensives.</p>
+          <p className="small muted">Cliquez sur un joueur pour ses cartes du match : heatmap, passes réussies et ratées, tirs, actions défensives. Photos libres de Wikimedia Commons (auteur et licence au survol) ; sans photo libre fiable, les initiales sont affichées.</p>
         </Card>))}
       {sel && <PlayerPanel key={sel.id} mid={mid} pid={sel.id} side={sel.side} d={d} />}
     </>
@@ -256,7 +264,7 @@ function PlayerPanel({ mid, pid, side, d }: { mid: number; pid: number; side: Si
   return (
     <>
       <Card title={`${p.player} : fiche du match`} span={3}
-        right={<span className="small">{(() => { const me = d.lineups[side].find((x: Any) => x.player_id === pid); return me ? <><span className="rating-badge" style={{ background: rateColor(me.rating), padding: '2px 8px' }}>{me.rating != null ? fmt(me.rating, 1) : '–'}</span> {me.position ?? ''} · {me.minutes ?? '?'}' · {d.match[side].name}</> : null })()}</span>}>
+        right={<span className="small pl-cell">{(() => { const me = d.lineups[side].find((x: Any) => x.player_id === pid); return me ? <><Avatar name={me.name} url={me.photo_url} credit={me.photo_credit} size={40} /><span className="rating-badge" style={{ background: rateColor(me.rating), padding: '2px 8px' }}>{me.rating != null ? fmt(me.rating, 1) : '–'}</span> {me.position ?? ''} · {me.minutes ?? '?'}' · {d.match[side].name}</> : null })()}</span>}>
         <div className="stats">{tiles.map(([k, v]) => <div key={k} className="stat"><div className="stat-l">{k}</div><div className="stat-v" style={{ fontSize: 18 }}>{v}</div></div>)}</div>
       </Card>
       <Highlights mid={mid} items={p.highlights ?? []} color={TEAM_COLOR[side]} />
@@ -401,8 +409,15 @@ function Lineups({ d }: { d: Any }) {
             const x = mx(s.x), y = my(s.y)
             return (
               <g key={`${side}${p.player_id}`}>
-                <circle cx={x} cy={y} r={2.3} fill={TEAM_COLOR[side]} stroke="#fff" strokeWidth={0.35}><title>{`${p.name} — note ${p.rating ?? '—'}`}</title></circle>
-                <text x={x} y={y + 0.8} className="lu-num">{p.shirt ?? ''}</text>
+                {p.photo_url ? <>
+                  <clipPath id={`lu-${side}-${p.player_id}`}><circle cx={x} cy={y} r={2.3} /></clipPath>
+                  <circle cx={x} cy={y} r={2.3} fill="#222" />
+                  <image href={p.photo_url} x={x - 2.3} y={y - 2.3} width={4.6} height={4.6} preserveAspectRatio="xMidYMin slice" clipPath={`url(#lu-${side}-${p.player_id})`}><title>{`${p.name} — note ${p.rating ?? '—'} · Photo : ${p.photo_credit ?? ''}`}</title></image>
+                  <circle cx={x} cy={y} r={2.3} fill="none" stroke={TEAM_COLOR[side]} strokeWidth={0.45} />
+                </> : <>
+                  <circle cx={x} cy={y} r={2.3} fill={TEAM_COLOR[side]} stroke="#fff" strokeWidth={0.35}><title>{`${p.name} — note ${p.rating ?? '—'}`}</title></circle>
+                  <text x={x} y={y + 0.8} className="lu-num">{p.shirt ?? ''}</text>
+                </>}
                 <rect x={x + 1.4} y={y - 3.6} width={4.4} height={2.3} rx={0.6} fill={rateColor(p.rating)} />
                 <text x={x + 3.6} y={y - 1.95} className="lu-rate">{p.rating != null ? fmt(p.rating, 1) : '–'}</text>
                 <text x={x} y={y + 4.6} className="lu-name">{last(p.name)}{motm && motm.player_id === p.player_id ? ' ★' : ''}</text>
@@ -412,7 +427,7 @@ function Lineups({ d }: { d: Any }) {
         <div className="legend-row small">
           <span><i className="sw" style={{ background: TEAM_COLOR.home }} />{d.match.home.name}</span><span><i className="sw" style={{ background: TEAM_COLOR.away }} />{d.match.away.name}</span>
           {motm && <span>★ Homme du match (meilleure note) : <b>{motm.name}</b> ({fmt(motm.rating, 1)})</span>}
-          <span className="muted">position = moyenne des passes données et reçues</span>
+          <span className="muted">position = moyenne des passes données et reçues · photos : Wikimedia Commons (crédits au survol)</span>
         </div>
       </Card>
       {(['home', 'away'] as Side[]).map((side) => (

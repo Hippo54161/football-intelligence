@@ -1,3 +1,4 @@
+import { ensurePhotos, type Photo } from '../photos'
 import { useEffect, useState } from 'react'
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { api, fmt, type Any } from '../api'
@@ -78,7 +79,13 @@ export default function PlayerPage({ playerId, setPlayerId, openClub }: { player
 function initials(n: string) { return n.split(' ').map((x) => x[0]).slice(0, 2).join('') }
 
 function Header({ r, rt, openClub }: { r: Any; rt: Any; openClub: (id: number) => void }) {
-  const id = r.identity
+  const [photo, setPhoto] = useState<Photo>({ photo_url: r.identity.photo_url, photo_credit: r.identity.photo_credit, photo_page: r.identity.photo_page })
+  useEffect(() => {
+    const me = r.identity
+    setPhoto({ photo_url: me.photo_url, photo_credit: me.photo_credit, photo_page: me.photo_page })
+    ensurePhotos([me], (_, p) => setPhoto(p))
+  }, [r.identity])
+  const id = { ...r.identity, ...photo }
   const score = rt?.overall
   return (
     <section className="card player-head">
@@ -86,6 +93,7 @@ function Header({ r, rt, openClub }: { r: Any; rt: Any; openClub: (id: number) =
       <div className="ph-main">
         <h1>{id.short_name ?? id.name} {id.shirt_number && <span className="muted">#{id.shirt_number}</span>}</h1>
         {id.short_name && id.short_name !== id.name && <div className="ph-full">{id.name}</div>}
+        {id.photo_url && id.photo_credit && <div className="ph-credit">Photo : {id.photo_page ? <a href={id.photo_page} target="_blank" rel="noreferrer">{id.photo_credit}</a> : id.photo_credit}</div>}
         <div className="ph-sub">{id.position ?? 'Poste ?'}{id.secondary_positions ? ` · aussi ${id.secondary_positions}` : ''} · {rt?.role_label ?? id.position_group_label ?? ''}
           {id.club && <> · <button className="link" onClick={() => openClub(id.club_id)}>{id.club}</button></>} · {id.competition ?? id.league ?? ''} · saison {r.season}</div>
       </div>

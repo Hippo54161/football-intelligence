@@ -575,3 +575,9 @@ label.check { display: flex; gap: 8px; align-items: flex-start; flex-direction: 
 .tile-stat .eyebrow { font-size: 10.5px; }
 .ph-full { font-size: 12.5px; color: var(--text-muted); margin: -2px 0 4px; }
 .player-head h1 { letter-spacing: -.02em; }
+.pl-avatar { border-radius: 50%; object-fit: cover; object-position: 50% 20%; flex: none; background: var(--surface-3); border: 1px solid var(--border-strong); display: inline-block; }
+.pl-avatar.ini { display: inline-grid; place-items: center; color: var(--text-secondary); font-weight: 700; letter-spacing: .02em; }
+.pl-cell { display: inline-flex; align-items: center; gap: 8px; }
+.ph-credit { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.ph-credit a { color: var(--text-muted); text-decoration: underline dotted; }
+.player-head img.avatar { object-fit: cover; object-position: 50% 20%; }

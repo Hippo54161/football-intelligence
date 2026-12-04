@@ -44,6 +44,9 @@ class Player(Base):
     shirt_number: Mapped[int | None] = mapped_column(Integer)
     short_name: Mapped[str | None] = mapped_column(String(100))  # usual name from the provider (e.g. 'Lionel Messi')
     photo_url: Mapped[str | None] = mapped_column(String(500))
+    photo_credit: Mapped[str | None] = mapped_column(String(400))   # author + licence, shown next to the photo
+    photo_page: Mapped[str | None] = mapped_column(String(500))     # file page on Wikimedia Commons
+    photo_checked: Mapped[str | None] = mapped_column(String(40))   # ISO date of the last free-photo lookup
     club_history: Mapped[list | None] = mapped_column(JSON)  # [{"club","from","to"}], only from imported data
     club: Mapped[Club | None] = relationship(back_populates="players")
 

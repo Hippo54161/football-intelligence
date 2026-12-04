@@ -155,3 +155,13 @@ def test_usual_name_from_statsbomb_nickname_is_used_for_display():
     mid = next(x["id"] for x in c.get("/api/match-center/matches").json() if x["home"] == "NK Home")
     mc = c.get(f"/api/matches/{mid}/center").json()
     assert mc["shots"][0]["player"] == "Lionel Nk" and mc["lineups"]["home"][0]["name"] == "Lionel Nk"
+
+
+def test_player_photo_only_from_commons_with_credit():
+    pid = c.get("/api/players").json()[0]["id"]
+    assert c.put(f"/api/players/{pid}/photo", json={"photo_url": "https://example.com/x.jpg", "photo_credit": "a"}).status_code == 422
+    assert c.put(f"/api/players/{pid}/photo", json={"photo_url": "https://upload.wikimedia.org/x.jpg"}).status_code == 422
+    r = c.put(f"/api/players/{pid}/photo", json={"photo_url": "https://upload.wikimedia.org/x.jpg", "photo_credit": "Auteur · CC BY-SA 4.0",
+                                                 "photo_page": "https://commons.wikimedia.org/wiki/File:X.jpg"}).json()
+    assert r["photo_checked"] and r["photo_credit"].startswith("Auteur")
+    assert c.put(f"/api/players/{pid}/photo", json={}).json()["photo_url"] is None

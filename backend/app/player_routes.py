@@ -33,6 +33,29 @@ def _player(db: Session, pid: int) -> Player:
     return p
 
 
+class PlayerPhoto(BaseModel):
+    photo_url: str | None = None
+    photo_credit: str | None = None
+    photo_page: str | None = None
+
+
+@router.put("/players/{pid}/photo")
+def set_player_photo(pid: int, body: PlayerPhoto, db: Session = Depends(get_db)):
+    """Store a free-licence photo found by the browser (Wikimedia Commons via Wikidata), with its credit.
+    An empty body records that no reliable free photo was found, so the lookup is not repeated."""
+    p = db.get(Player, pid)
+    if not p:
+        raise HTTPException(404, "Joueur inconnu")
+    if body.photo_url and not body.photo_url.startswith("https://upload.wikimedia.org/"):
+        raise HTTPException(422, "Seules les photos de Wikimedia Commons sont acceptées")
+    if body.photo_url and not body.photo_credit:
+        raise HTTPException(422, "Crédit (auteur et licence) obligatoire")
+    p.photo_url, p.photo_credit, p.photo_page = body.photo_url, body.photo_credit, body.photo_page
+    p.photo_checked = datetime.utcnow().date().isoformat()
+    db.commit()
+    return {"id": pid, "photo_url": p.photo_url, "photo_credit": p.photo_credit, "photo_page": p.photo_page, "photo_checked": p.photo_checked}
+
+
 @router.get("/players/{pid}/maps")
 def maps(pid: int, season: str | None = None, match_id: int | None = None, period: int | None = None,
          minute_from: int | None = None, minute_to: int | None = None, phase: str | None = None,

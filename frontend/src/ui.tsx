@@ -2,6 +2,14 @@ import type { ReactNode } from 'react'
 import { fmt, type Any } from './api'
 import { DownloadButton } from './download'
 
+/** Player photo (free licence, credit on hover) or initials. */
+export function Avatar({ name, url, credit, size = 32 }: { name: string; url?: string | null; credit?: string | null; size?: number }) {
+  const ini = name.split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
+  return url
+    ? <img className="pl-avatar" src={url} alt={name} title={credit ? `Photo : ${credit}` : undefined} width={size} height={size} loading="lazy" style={{ width: size, height: size }} />
+    : <span className="pl-avatar ini" style={{ width: size, height: size, fontSize: size * 0.38 }} aria-hidden>{ini}</span>
+}
+
 /** Card with a title, an optional one-line "what this shows" subtitle and an optional "how to read" note. */
 export function Card({ title, sub, help, children, right, span }: {
   title?: string; sub?: ReactNode; help?: ReactNode; children: ReactNode; right?: ReactNode; span?: number
