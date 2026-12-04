@@ -194,7 +194,7 @@ def test_goalkeeper_rating_and_competition_stage():
     assert item["stage"] == "Finale"
     mc = c.get(f"/api/matches/{item['id']}/center").json()
     gk = mc["lineups"]["home"][0]
-    # 6 + 0.3*2 - 0.35*1 + 0.8*((0.6+0.5+0.1) - 1) = 6.41 -> 6.4
-    assert gk["rating"] == 6.4 and "gardien" in mc["gk_formula"].lower()
+    # 6 + 0.3*2 + 0.8*((0.6+0.5+0.1) - 1) = 6.76 -> 6.8
+    assert gk["rating"] == 6.8 and "gardien" in mc["gk_formula"].lower()
     mr = c.get(f"/api/players/{gk['player_id']}/ratings?min_minutes=0").json()["match_rating"]
-    assert mr["rating"] == 6.4 and mr["matches"][0]["stage"] == "Finale"
+    assert mr["rating"] == 6.8 and mr["matches"][0]["stage"] == "Finale"

@@ -26,7 +26,7 @@ export const GLOSSARY: Term[] = [
   { term: 'Note de match (sur 10)', family: 'Notes', what: 'Note de la performance d\'un joueur sur un match, propre à l\'application.',
     how: '6,0 de base, puis bonus et malus : buts (penalty à moitié), passes décisives, xG hors penalty, passes clés, xT, dribbles, actions défensives, ballons perdus, précision de passe ; bornée entre 3 et 10, non calculée sous 15 minutes. Formule complète dans le Match Center.',
     limit: 'Ne mesure que ce que les événements enregistrent (pas les appels, le placement sans ballon).' },
-  { term: 'Note de gardien (sur 10)', family: 'Notes', what: 'Note de match propre aux gardiens.', how: '6,0 + arrêts − buts encaissés hors penalty + buts évités (xG des tirs cadrés subis − buts encaissés), + sorties et précision de passe.',
+  { term: 'Note de gardien (sur 10)', family: 'Notes', what: 'Note de match propre aux gardiens.', how: '6,0 + arrêts + buts évités (xG des tirs cadrés subis hors penalty − buts encaissés hors penalty, négatif s\'il encaisse plus que prévu) + sorties et précision de passe. Un gardien sans tir à arrêter reste noté.',
     limit: 'Sans xG après tir (non publié en données ouvertes), un arrêt sur une frappe imparable n\'est pas mieux valorisé qu\'un arrêt facile.' },
   { term: 'Note moyenne', family: 'Notes', what: 'Moyenne des notes de match d\'un joueur sur la saison, pondérée par les minutes jouées.', how: 'Seuls les matchs notés comptent ; « petit échantillon » sous 5 matchs.' },
   { term: 'Centile', family: 'Comparaison', what: 'Rang d\'une valeur face à un groupe : 50 = dans la moyenne, 90 = parmi les 10 % meilleurs.', how: 'Comparé aux joueurs du même poste avec assez de minutes, dans les données importées.',

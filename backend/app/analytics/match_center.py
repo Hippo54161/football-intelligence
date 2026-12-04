@@ -35,8 +35,9 @@ RATING_FORMULA = ("Note FI (formule ouverte, sur 10) = 6,0 + 0,9 × buts hors pe
                   "+ 0,03 × récupérations − 0,03 × ballons perdus + (précision de passe − 80) / 100 si au moins 10 passes ; bornée entre 3 et 10 ; "
                   "non calculée sous 15 minutes. Gardiens : formule à part (voir GK_FORMULA).")
 
-GK_FORMULA = ("Note gardien (sur 10) = 6,0 + 0,3 × arrêts − 0,35 × buts encaissés hors penalty + 0,8 × buts évités "
-              "(xG des tirs cadrés subis hors penalty − buts encaissés hors penalty) + 0,1 × (ballons captés + sorties) "
+GK_FORMULA = ("Note gardien (sur 10) = 6,0 + 0,3 × arrêts + 0,8 × buts évités "
+              "(xG des tirs cadrés subis hors penalty − buts encaissés hors penalty ; négatif s'il encaisse plus que prévu) "
+              "+ 0,1 × (ballons captés + sorties) "
               "+ (précision de passe − 70) / 100 si au moins 10 passes ; bornée entre 3 et 10 ; non calculée sous 15 minutes ni sans "
               "les actions de gardien (import StatsBomb détaillé). L'xG mesure l'occasion avant la frappe, pas la qualité du tir "
               "(xG après tir non publié en données ouvertes) : un arrêt sur une frappe imparable n'est pas mieux valorisé.")
@@ -46,14 +47,12 @@ def gk_rating(evs: list[Event], faced: list[Event], minutes: float | None) -> fl
     """Goalkeeper match rating from his keeper actions and the opponent shots faced while on the pitch."""
     if not minutes or minutes < 15 or not enriched(evs):
         return None
-    d = detail_line(evs)
-    if "gk_saves" not in d:
-        return None
+    d = detail_line(evs)   # a keeper with nothing to do has no keeper action: zeros, not missing
     on_target = [s for s in faced if (s.outcome or "").lower() in ("goal", "saved") and (s.situation or "") != "penalty"]
     conceded = sum(1 for s in on_target if (s.outcome or "").lower() == "goal")
     prevented = sum(s.xg or 0 for s in on_target) - conceded
     passes = [e for e in evs if e.event_type == "pass"]
-    r = 6.0 + 0.3 * d["gk_saves"] - 0.35 * conceded + 0.8 * prevented + 0.1 * (d["gk_claims"] + d["gk_sweeper"])
+    r = 6.0 + 0.3 * d.get("gk_saves", 0) + 0.8 * prevented + 0.1 * (d.get("gk_claims", 0) + d.get("gk_sweeper", 0))
     if len(passes) >= 10:
         r += (sum(1 for e in passes if succeeded(e)) / len(passes) * 100 - 70) / 100
     return round(min(10.0, max(3.0, r)), 1)
