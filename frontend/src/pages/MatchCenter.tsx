@@ -23,9 +23,21 @@ const DEF_COLOR: Record<string, string> = { tackle: 'var(--cat-1)', interception
 export default function MatchCenter() {
   const [list, setList] = useState<Any[] | null>(null)
   const [mid, setMid] = useState<number | null>(null)
+  const [comp, setComp] = useState('')
+  const [stage, setStage] = useState('')
+  const [team, setTeam] = useState('')
   useEffect(() => {
     api.get('/match-center/matches').then((l: Any[]) => { setList(l); if (l.length) setMid(l[0].id) }).catch(() => setList([]))
   }, [])
+  const comps = [...new Set((list ?? []).map((m) => m.competition).filter(Boolean))].sort()
+  const byComp = (list ?? []).filter((m) => !comp || m.competition === comp)
+  const STAGE_ORDER = ['Phase de groupes', 'Saison régulière', 'Seizièmes de finale', 'Huitièmes de finale', 'Quarts de finale', 'Demi-finales', 'Match pour la 3e place', 'Finale']
+  const stages = [...new Set(byComp.map((m) => m.stage).filter(Boolean))].sort((a, b) => STAGE_ORDER.indexOf(a) - STAGE_ORDER.indexOf(b))
+  const teams = [...new Set(byComp.flatMap((m) => [m.home, m.away]).filter(Boolean))].sort()
+  const shown = byComp.filter((m) => (!stage || m.stage === stage) && (!team || m.home === team || m.away === team))
+  // keep a valid selection when filters change
+  useEffect(() => { if (shown.length && !shown.some((m) => m.id === mid)) setMid(shown[0].id) }, [comp, stage, team]) // eslint-disable-line react-hooks/exhaustive-deps
+  const groups = [...new Set(shown.map((m) => m.stage ?? 'Autres matchs'))]
   return (
     <div className="grid">
       {!list ? <Card span={3}><div className="loading">…</div></Card> : !list.length
@@ -34,9 +46,20 @@ export default function MatchCenter() {
           <div className="mc-picker">
             <span className="eyebrow">Match Center</span>
             <select aria-label="Choisir un match" value={mid ?? ''} onChange={(e) => setMid(+e.target.value)}>
-              {list.map((m) => <option key={m.id} value={m.id}>{String(m.date).slice(0, 10)} · {m.home} {m.score ?? 'vs'} {m.away} · {m.competition ?? ''}</option>)}
+              {groups.map((g) => (
+                <optgroup key={g} label={g}>
+                  {shown.filter((m) => (m.stage ?? 'Autres matchs') === g).map((m) => <option key={m.id} value={m.id}>{String(m.date).slice(0, 10)} · {m.home} {m.score ?? 'vs'} {m.away}{comps.length > 1 ? ` · ${m.competition ?? ''}` : ''}</option>)}
+                </optgroup>))}
             </select>
-            <span className="small muted">{list.length} matchs disponibles</span>
+            <div className="mc-filters">
+              {comps.length > 1 && <select aria-label="Compétition" value={comp} onChange={(e) => { setComp(e.target.value); setStage(''); setTeam('') }}>
+                <option value="">Toutes les compétitions</option>{comps.map((c) => <option key={c}>{c}</option>)}</select>}
+              {stages.length > 0 && <select aria-label="Phase" value={stage} onChange={(e) => setStage(e.target.value)}>
+                <option value="">Toutes les phases</option>{stages.map((s) => <option key={s}>{s}</option>)}</select>}
+              <select aria-label="Équipe" value={team} onChange={(e) => setTeam(e.target.value)}>
+                <option value="">Toutes les équipes</option>{teams.map((t) => <option key={t}>{t}</option>)}</select>
+              <span className="small muted">{shown.length} match{shown.length > 1 ? 's' : ''}{shown.length !== list.length ? ` sur ${list.length}` : ''}</span>
+            </div>
           </div>)}
       {mid && <MatchView key={mid} mid={mid} />}
     </div>
@@ -64,7 +87,7 @@ function MatchView({ mid }: { mid: number }) {
   return (
     <>
       <section className="card scoreboard" style={{ gridColumn: 'span 12' }}>
-        <div className="sb-meta">{m.competition ?? ''} · {String(m.date).slice(0, 10)}{m.season ? ` · ${m.season}` : ''}</div>
+        <div className="sb-meta">{m.competition ?? ''}{m.stage ? ` · ${m.stage}` : ''} · {String(m.date).slice(0, 10)}{m.season ? ` · ${m.season}` : ''}</div>
         <div className="sb-row">
           <div className="sb-team"><i className="sb-dot" style={{ background: TEAM_COLOR.home }} />{m.home.name}<span className="sb-xg">Buts attendus (xG) <b>{xg('home') != null ? fmt(xg('home'), 2) : '—'}</b></span></div>
           <div className="sb-score">{m.score.home ?? '–'}<span>:</span>{m.score.away ?? '–'}</div>
@@ -441,7 +464,7 @@ function Lineups({ d }: { d: Any }) {
               </div>))}
           </div>
         </Card>))}
-      <Card title="Comment la note est calculée" span={3}><p className="small">{d.rating_formula}</p>
+      <Card title="Comment la note est calculée" span={3}><p className="small">{d.rating_formula}</p>{d.gk_formula && <p className="small">{d.gk_formula}</p>}
         <p className="small muted">Note propre à l'application, calculée uniquement à partir des événements du match : elle ne reproduit la note d'aucun site tiers.</p></Card>
     </>
   )

@@ -138,6 +138,20 @@ function Overview({ r, rt, openClip }: { r: Any; rt: Any; openClip: (k: string) 
           {r.physical.available && tile('Distance / match', r.physical.averages_by_type?.match?.total_distance_m != null ? Math.round(r.physical.averages_by_type.match.total_distance_m) : null, 'm (GPS)')}
         </div>
       </Card>
+      {rt?.match_rating?.matches?.length > 0 && (
+        <Card title="Notes match par match" span={3} sub="Note sur 10 de chaque match, même formule que le Match Center (formule gardien pour les gardiens). « — » : match sans actions localisées ou moins de 15 minutes.">
+          <div style={{ overflowX: 'auto' }}>
+            <table className="tbl">
+              <thead><tr><th>Date</th><th>Phase</th><th>Adversaire</th><th>Lieu</th><th>Poste</th><th className="num">Minutes</th><th className="num">Note</th></tr></thead>
+              <tbody>{rt.match_rating.matches.map((m: Any) => (
+                <tr key={m.match_id}><td>{m.date ?? '—'}</td><td>{m.stage ?? '—'}</td><td>{m.opponent ?? '—'}</td>
+                  <td>{String(m.venue ?? '').toLowerCase() === 'home' ? 'Domicile' : String(m.venue ?? '').toLowerCase() === 'away' ? 'Extérieur' : '—'}</td><td>{m.position ?? '—'}</td>
+                  <td className="num">{fmt(m.minutes, 0)}</td>
+                  <td className="num"><span className="rating-badge" style={{ background: rateColor(m.rating), padding: '1px 7px' }}>{fmtRating(m.rating)}</span></td></tr>))}
+              </tbody>
+            </table>
+          </div>
+        </Card>)}
       <Card title="Informations générales" sub="Identité et profil du joueur, tels qu'ils figurent dans les données importées.">
         <table className="tbl"><tbody>
           {[['Âge', id.age != null ? `${id.age} ans` : null], ['Date de naissance', id.birth_date], ['Nationalité', id.nationality], ['Club actuel', id.club],

@@ -57,6 +57,7 @@ class Match(Base):
     date: Mapped[date] = mapped_column(Date, index=True)
     season: Mapped[str | None] = mapped_column(String(20), index=True)
     competition: Mapped[str | None] = mapped_column(String(200))
+    stage: Mapped[str | None] = mapped_column(String(60))   # phase of the competition (group stage, final…), from the provider
     home_club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
     away_club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
     home_goals: Mapped[int | None] = mapped_column(Integer)

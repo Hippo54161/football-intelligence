@@ -15,7 +15,7 @@ from .analytics.events_engine import Filters, player_maps, public_xt, train_xt
 from .analytics.player_suite import build_report, compare, llm_rewrite, similar_to_reference, tactical_fit
 from .analytics.ratings import ROLE_COMPETENCES, ROLE_LABELS, compare_periods, ratings, timeline
 from .db import get_db
-from .models import Event, GpsSession, ImportedFile, Player, PlayerStat, TeamMatchStat, VideoAsset, VideoTag
+from .models import Event, GpsSession, ImportedFile, Match, Player, PlayerStat, TeamMatchStat, VideoAsset, VideoTag
 from .reports import table_export, written_report_pdf
 
 router = APIRouter(prefix="/api")
@@ -343,6 +343,7 @@ def import_statsbomb_match(db: Session, match: dict, events: list[dict], lineups
             if (f.meta or {}).get("statsbomb_match_id") == mid] if mid is not None else []
     _set_short_names(db, lineups)
     if done and not force:
+        _set_stage(db, match, [f.id for f in done])
         db.commit()
         return {"match_id": mid, "status": "already_imported", "files": [f.id for f in done]}
     for f in done:   # re-import: replace the previous rows of this match, never duplicate them
@@ -369,9 +370,27 @@ def import_statsbomb_match(db: Session, match: dict, events: list[dict], lineups
             res = import_stats(db, rec, path, competition=competition, default_season=season)
             rec.meta = {**rec.meta, "statsbomb_match_id": mid, "competition": competition}
             out["rows"][kind] = res.get("imported")
+            out.setdefault("files", []).append(rec.id)
     _set_short_names(db, lineups)
+    _set_stage(db, match, out.get("files", []))
     db.commit()
     return out
+
+
+STAGES_FR = {"Group Stage": "Phase de groupes", "Round of 16": "Huitièmes de finale", "Quarter-finals": "Quarts de finale",
+             "Semi-finals": "Demi-finales", "3rd Place Final": "Match pour la 3e place", "Final": "Finale",
+             "Regular Season": "Saison régulière", "Round of 32": "Seizièmes de finale", "Play-offs": "Barrages"}
+
+
+def _set_stage(db: Session, match: dict, file_ids: list[int]) -> None:
+    """Store the competition phase (StatsBomb 'competition_stage') on the match created from these files."""
+    name = ((match or {}).get("competition_stage") or {}).get("name")
+    if not name or not file_ids:
+        return
+    db.flush()
+    mids = {t.match_id for t in db.scalars(select(TeamMatchStat).where(TeamMatchStat.source_file_id.in_(file_ids)))}
+    for m in db.scalars(select(Match).where(Match.id.in_(mids))):
+        m.stage = STAGES_FR.get(name, name)
 
 
 def _set_short_names(db: Session, lineups: list[dict]) -> None:
@@ -544,7 +563,7 @@ def match_center_list(db: Session = Depends(get_db)):
     names = {c.id: c.name for c in db.scalars(select(Club))}
     out = []
     for m in db.scalars(select(Match).where(Match.id.in_(list(counts) or [-1])).order_by(Match.date.desc())):
-        out.append({"id": m.id, "date": m.date, "competition": m.competition, "home": names.get(m.home_club_id), "away": names.get(m.away_club_id),
+        out.append({"id": m.id, "date": m.date, "competition": m.competition, "stage": m.stage, "home": names.get(m.home_club_id), "away": names.get(m.away_club_id),
                     "score": f"{m.home_goals}-{m.away_goals}" if m.home_goals is not None else None, "events": counts[m.id]})
     return _ok(out)
 

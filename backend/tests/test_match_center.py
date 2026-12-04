@@ -174,3 +174,27 @@ def test_season_rating_is_on_the_match_center_scale():
     rt = c.get(f"/api/players/{nine['player_id']}/ratings?min_minutes=0").json()
     mr = rt["match_rating"]
     assert mr["rated_matches"] == 1 and mr["rating"] == nine["rating"] and 3 <= mr["rating"] <= 10
+
+
+def test_goalkeeper_rating_and_competition_stage():
+    match = {**MATCH, "match_id": 777013, "home_team": {"home_team_name": "GK Home", "managers": []},
+             "away_team": {"away_team_name": "GK Away", "managers": []}, "home_score": 0, "away_score": 1,
+             "competition_stage": {"id": 26, "name": "Final"}}
+    pos = lambda p: [{"position": p, "from": "00:00", "to": None, "start_reason": "Starting XI"}]  # noqa: E731
+    lineups = [{**LINEUPS[0], "team_name": "GK Home", "lineup": [{"player_name": "GK Keeper", "jersey_number": 1, "cards": [], "positions": pos("Goalkeeper")}]},
+               {**LINEUPS[1], "team_name": "GK Away", "lineup": [{"player_name": "GK Nine", "jersey_number": 9, "cards": [], "positions": pos("Center Forward")}]}]
+    shot = lambda i, m, o, xg: _ev(i, "Shot", "GK Away", "GK Nine", [108, 40], minute=m, shot={  # noqa: E731
+        "statsbomb_xg": xg, "outcome": {"name": o}, "type": {"name": "Open Play"}, "body_part": {"name": "Right Foot"}})
+    keeper = lambda i, m, t: _ev(i, "Goal Keeper", "GK Home", "GK Keeper", [3, 40], minute=m, goalkeeper={"type": {"name": t}})  # noqa: E731
+    events = [shot("s1", 10, "Saved", 0.6), keeper("k1", 10, "Shot Saved"), shot("s2", 30, "Saved", 0.5), keeper("k2", 30, "Shot Saved"),
+              shot("s3", 60, "Goal", 0.1), keeper("k3", 60, "Goal Conceded"), _ev("e90", "Pass", "GK Away", "GK Nine", [50, 40], minute=90,
+              **{"pass": {"end_location": [60, 40]}})]
+    c.post("/api/connectors/statsbomb/match", json={"match": match, "events": events, "lineups": lineups, "competition": "GK Cup", "season": "2022"})
+    item = next(x for x in c.get("/api/match-center/matches").json() if x["home"] == "GK Home")
+    assert item["stage"] == "Finale"
+    mc = c.get(f"/api/matches/{item['id']}/center").json()
+    gk = mc["lineups"]["home"][0]
+    # 6 + 0.3*2 - 0.35*1 + 0.8*((0.6+0.5+0.1) - 1) = 6.41 -> 6.4
+    assert gk["rating"] == 6.4 and "gardien" in mc["gk_formula"].lower()
+    mr = c.get(f"/api/players/{gk['player_id']}/ratings?min_minutes=0").json()["match_rating"]
+    assert mr["rating"] == 6.4 and mr["matches"][0]["stage"] == "Finale"

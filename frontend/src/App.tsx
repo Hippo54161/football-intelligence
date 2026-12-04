@@ -11,6 +11,7 @@ import DataCenter from './pages/DataCenter'
 import PlayerPage from './pages/PlayerPage'
 import ScoutingPage from './pages/ScoutingPage'
 import { Card } from './ui'
+import { GlossaryDrawer } from './glossary'
 
 /** Pages (one per URL hash). Sections group them in the side menu; a section with several pages shows sub-tabs. */
 type Tab = 'home' | 'match' | 'club' | 'player' | 'scouting' | 'coding' | 'vision' | 'videoai' | 'analyst' | 'claude' | 'data' | 'statsbomb' | 'sources'
@@ -100,6 +101,7 @@ export default function App() {
   const [clubId, setClubId] = useState<number | null>(null)
   const [playerId, setPlayerId] = useState<number | null>(null)
   const [open, setOpen] = useState(false)
+  const [glossary, setGlossary] = useState(false)
   const [engine, setEngine] = useState<EngineStatus | null>(null)
   useEffect(() => { location.hash = tab }, [tab])
   useEffect(() => { const h = () => setTab(fromHash()); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h) }, [])
@@ -134,11 +136,13 @@ export default function App() {
           })}
         </nav>
         <div className="side-foot">
+          <button className="btn ghost sm gl-open" onClick={() => { setGlossary(true); setOpen(false) }}>📖 Glossaire des indicateurs</button>
           {!engine?.ready && <EngineProgress s={engine} />}
           <Storage />
         </div>
       </aside>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
+      {glossary && <GlossaryDrawer onClose={() => setGlossary(false)} />}
       <main>
         {!engine?.ready && <div className="engine-pill" role="status"><i style={{ width: `${Math.max(6, engine?.progress ?? 0)}%` }} /><span>Démarrage du moteur d'analyse… {engine?.progress ?? 0} %</span></div>}
         {sectionOf(tab).pages.length > 1 && (

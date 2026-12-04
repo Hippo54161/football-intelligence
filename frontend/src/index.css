@@ -657,3 +657,21 @@ label.check { display: flex; gap: 8px; align-items: flex-start; flex-direction: 
 .engine-pill i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-soft); transition: width .4s ease; }
 .engine-pill span { position: relative; }
 .engine-card .boot-bar { margin-top: 6px; }
+.mc-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1 1 100%; }
+.mc-filters select { min-width: 0; }
+@media (max-width: 700px) { .mc-filters select { flex: 1 1 100%; } }
+/* glossary drawer */
+.gl-open { width: 100%; margin-bottom: 10px; }
+.gl-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .55); display: flex; justify-content: flex-end; }
+.gl-drawer { width: min(460px, 100vw); height: 100%; background: var(--surface-1); border-left: 1px solid var(--border-strong); padding: 20px;
+  display: flex; flex-direction: column; gap: 12px; box-shadow: -20px 0 60px rgba(0, 0, 0, .6); }
+.gl-head { display: flex; justify-content: space-between; align-items: flex-start; }
+.gl-head h2 { margin: 4px 0 0; font-size: 20px; }
+.gl-list { overflow-y: auto; flex: 1; padding-right: 4px; }
+.gl-list h4 { margin: 16px 0 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+.gl-list details { border-bottom: 1px solid var(--border); padding: 8px 0; }
+.gl-list summary { cursor: pointer; list-style: none; }
+.gl-list summary::-webkit-details-marker { display: none; }
+.gl-list summary::before { content: '+'; display: inline-block; width: 16px; color: var(--text-muted); }
+.gl-list details[open] summary::before { content: '–'; }
+.gl-list p { margin: 6px 0 0 16px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }

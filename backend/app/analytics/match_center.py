@@ -33,7 +33,38 @@ def _assist(e: Event) -> bool:
 RATING_FORMULA = ("Note FI (formule ouverte, sur 10) = 6,0 + 0,9 × buts hors penalty + 0,45 × penalties marqués + 0,6 × passes décisives "
                   "+ 0,5 × xG hors penalty + 0,15 × passes clés + 1,0 × xT créé + 0,06 × dribbles réussis + 0,08 × (tacles gagnés + interceptions) "
                   "+ 0,03 × récupérations − 0,03 × ballons perdus + (précision de passe − 80) / 100 si au moins 10 passes ; bornée entre 3 et 10 ; "
-                  "non calculée sous 15 minutes ni pour les gardiens (arrêts absents des événements).")
+                  "non calculée sous 15 minutes. Gardiens : formule à part (voir GK_FORMULA).")
+
+GK_FORMULA = ("Note gardien (sur 10) = 6,0 + 0,3 × arrêts − 0,35 × buts encaissés hors penalty + 0,8 × buts évités "
+              "(xG des tirs cadrés subis hors penalty − buts encaissés hors penalty) + 0,1 × (ballons captés + sorties) "
+              "+ (précision de passe − 70) / 100 si au moins 10 passes ; bornée entre 3 et 10 ; non calculée sous 15 minutes ni sans "
+              "les actions de gardien (import StatsBomb détaillé). L'xG mesure l'occasion avant la frappe, pas la qualité du tir "
+              "(xG après tir non publié en données ouvertes) : un arrêt sur une frappe imparable n'est pas mieux valorisé.")
+
+
+def gk_rating(evs: list[Event], faced: list[Event], minutes: float | None) -> float | None:
+    """Goalkeeper match rating from his keeper actions and the opponent shots faced while on the pitch."""
+    if not minutes or minutes < 15 or not enriched(evs):
+        return None
+    d = detail_line(evs)
+    if "gk_saves" not in d:
+        return None
+    on_target = [s for s in faced if (s.outcome or "").lower() in ("goal", "saved") and (s.situation or "") != "penalty"]
+    conceded = sum(1 for s in on_target if (s.outcome or "").lower() == "goal")
+    prevented = sum(s.xg or 0 for s in on_target) - conceded
+    passes = [e for e in evs if e.event_type == "pass"]
+    r = 6.0 + 0.3 * d["gk_saves"] - 0.35 * conceded + 0.8 * prevented + 0.1 * (d["gk_claims"] + d["gk_sweeper"])
+    if len(passes) >= 10:
+        r += (sum(1 for e in passes if succeeded(e)) / len(passes) * 100 - 70) / 100
+    return round(min(10.0, max(3.0, r)), 1)
+
+
+def _faced(opp_shots: list[Event], starter: bool, minutes: float | None, end: int) -> list[Event]:
+    """Opponent shots while the player was on the pitch (starter: from kick-off; substitute: until the end)."""
+    if not minutes:
+        return []
+    lo, hi = (0, minutes) if starter else (end - minutes, end + 1)
+    return [s for s in opp_shots if lo <= (s.minute or 0) <= hi]
 
 
 def rating(line: dict, minutes: float | None, position: str | None = None) -> float | None:
@@ -302,6 +333,7 @@ def match_center(db: Session, match_id: int) -> dict:
         if e.player_id:
             by_player[e.player_id].append(e)
     lineups: dict[str, list] = {"home": [], "away": []}
+    end_minute = max([e.minute or 0 for e in events] or [90])
     for ln in db.scalars(select(PlayerStat).where(PlayerStat.match_id == match_id, PlayerStat.granularity == "match")):
         side = clubs.get(ln.club_id)
         if not side:
@@ -314,7 +346,12 @@ def match_center(db: Session, match_id: int) -> dict:
                               "photo_checked": p.photo_checked if p else None,
                               "shirt": getattr(p, "shirt_number", None) if p else None, "minutes": st.get("minutes"),
                               "starter": st.get("starts") in (1, 1.0, True), **_player_line(by_player.get(ln.player_id, []), model)})
-        lineups[side][-1]["rating"] = rating(lineups[side][-1], st.get("minutes"), lineups[side][-1]["position"])
+        row = lineups[side][-1]
+        if (row["position"] or "").upper() == "GK":
+            opp = [e for e in ev["away" if side == "home" else "home"] if e.event_type == "shot"]
+            row["rating"] = gk_rating(by_player.get(ln.player_id, []), _faced(opp, row["starter"], st.get("minutes"), end_minute), st.get("minutes"))
+        else:
+            row["rating"] = rating(row, st.get("minutes"), row["position"])
     for side in lineups:
         lineups[side].sort(key=lambda r: (not r["starter"], -(r["minutes"] or 0)))
     assisters = _assisters(events, names)
@@ -330,7 +367,7 @@ def match_center(db: Session, match_id: int) -> dict:
     goals = {"home": m.home_goals, "away": m.away_goals}
     has_xg = any(s["xg"] is not None for s in shots)
     return {
-        "match": {"id": m.id, "date": m.date, "competition": m.competition, "season": m.season,
+        "match": {"id": m.id, "date": m.date, "competition": m.competition, "season": m.season, "stage": m.stage,
                   "home": {"id": m.home_club_id, "name": cname.get(m.home_club_id)}, "away": {"id": m.away_club_id, "name": cname.get(m.away_club_id)},
                   "score": goals},
         "available": bool(events), "events": len(events),
@@ -339,7 +376,7 @@ def match_center(db: Session, match_id: int) -> dict:
         "segments": segments(ev, model) if events else [],
         "enriched": enriched(events),
         "xt_model": {k: v for k, v in (model or {}).items() if k in ("available", "n_moves", "n_shots", "method", "limits", "reason")},
-        "rating_formula": RATING_FORMULA,
+        "rating_formula": RATING_FORMULA, "gk_formula": GK_FORMULA,
         "shots": shots, "lineups": lineups,
         "networks": {side: _network(ev[side], names, starters[side]) for side in ev},
         "defence": defence,
@@ -412,21 +449,38 @@ def season_rating(db: Session, player_id: int, season: str | None = None, model:
     for e in db.scalars(select(Event).where(Event.player_id == player_id, Event.match_id.in_([ln.match_id for ln in lines]))):
         evs[e.match_id].append(e)
     model = model if model is not None else (train_xt(db) if evs else None)
+    mids = [ln.match_id for ln in lines]
+    opp_shots: dict[tuple[int, int | None], list[Event]] = defaultdict(list)
+    ends: dict[int, int] = {}
+    if any((ln.position or "").upper() == "GK" for ln in lines):
+        for e in db.scalars(select(Event).where(Event.match_id.in_(mids))):
+            ends[e.match_id] = max(ends.get(e.match_id, 0), e.minute or 0)
+            if e.event_type == "shot":
+                opp_shots[(e.match_id, e.club_id)].append(e)
+    stages = {m.id: m.stage for m in db.scalars(select(Match).where(Match.id.in_(mids)))}
     out = []
     for ln in sorted(lines, key=lambda x: str(x.date or "")):
-        minutes = (ln.stats or {}).get("minutes")
-        r = rating(_player_line(evs[ln.match_id], model), minutes, ln.position) if evs.get(ln.match_id) else None
+        st = ln.stats or {}
+        minutes = st.get("minutes")
+        if not evs.get(ln.match_id):
+            r = None
+        elif (ln.position or "").upper() == "GK":
+            faced = [s for (mid, cid), shots in opp_shots.items() if mid == ln.match_id and cid != ln.club_id for s in shots]
+            r = gk_rating(evs[ln.match_id], _faced(faced, st.get("starts") in (1, 1.0, True), minutes, ends.get(ln.match_id, 90)), minutes)
+        else:
+            r = rating(_player_line(evs[ln.match_id], model), minutes, ln.position)
         out.append({"match_id": ln.match_id, "date": str(ln.date) if ln.date else None, "opponent": ln.opponent,
-                    "minutes": minutes, "rating": r})
+                    "venue": ln.venue, "stage": stages.get(ln.match_id), "minutes": minutes, "position": ln.position, "rating": r})
     rated = [m for m in out if m["rating"] is not None]
     w = sum(m["minutes"] or 0 for m in rated)
     avg = round(sum(m["rating"] * (m["minutes"] or 0) for m in rated) / w, 1) if w else None
     gk = all((ln.position or "").upper() == "GK" for ln in lines)
     return {"available": avg is not None, "rating": avg, "rated_matches": len(rated), "matches": out,
             "best": max(rated, key=lambda m: m["rating"]) if rated else None,
-            "reason": None if avg is not None else ("Pas de note pour les gardiens (arrêts absents de la formule)." if gk
+            "reason": None if avg is not None else ("Gardien : note calculable seulement avec les actions de gardien (réimport StatsBomb détaillé)." if gk
                                                     else "Aucun match avec événements localisés et au moins 15 minutes jouées."),
-            "method": "Moyenne des notes de match (même formule que le Match Center, sur 10), pondérée par les minutes jouées."}
+            "method": ("Moyenne des notes de match du gardien (formule gardien, sur 10), pondérée par les minutes jouées." if gk else
+                       "Moyenne des notes de match (même formule que le Match Center, sur 10), pondérée par les minutes jouées.")}
 
 
 def match_player(db: Session, match_id: int, player_id: int) -> dict:
