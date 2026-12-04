@@ -151,6 +151,7 @@ function Home({ go }: { go: (t: Tab) => void }) {
       .then(([c, p, m, f]) => setCounts({ clubs: c.length, players: p.length, matches: m.length, files: f.files.length }))
   }, [])
   const tiles: { t: Tab; title: string; text: string }[] = [
+    { t: 'match', title: 'Match Center', text: 'Un match, les deux équipes : xG, tirs, momentum, notes, joueur par joueur' },
     { t: 'club', title: 'Club Intelligence', text: 'Offensive, défense, tactique, effectif, physique collectif' },
     { t: 'player', title: 'Player Intelligence', text: 'Cartes, notes par poste, GPS, vidéo, rapport' },
     { t: 'scouting', title: 'Scouting', text: 'Shortlist, adéquation tactique, profils similaires' },
@@ -176,10 +177,10 @@ function Home({ go }: { go: (t: Tab) => void }) {
         </div>))}
       {counts.files === 0 && <GettingStarted go={go} />}
       {tiles.map((x) => (
-        <button key={x.t} className="tile tile-link b-w3 b-h2" onClick={() => go(x.t)}>
+        <button key={x.t} className={`tile tile-link ${x.t === 'match' ? 'b-w4' : 'b-w2'} b-h2`} onClick={() => go(x.t)}>
           <span className="tl-arrow">↗</span><b>{x.title}</b><span>{x.text}</span>
         </button>))}
-      <Card title="État des moteurs" span={2}>
+      <Card title="État des moteurs" span={2} sub="Ce qui fonctionne aujourd'hui, ce qui est partiel et ce qui demande une licence.">
         <table className="tbl"><tbody>
           <tr><td>Statistical Intelligence</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">CSV / Excel / JSON, reconnaissance des colonnes, contrôles d'incohérence</td></tr>
           <tr><td>GPS & Performance Tracking</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">OpenField-like, résumés STATSports-like, Polar, GPX, TCX, FIT ; zones, sprints, acc/déc, ACWR, alertes</td></tr>
@@ -191,7 +192,7 @@ function Home({ go }: { go: (t: Tab) => void }) {
           <tr><td>Stockage</td><td><span className="badge s-processed">local</span></td><td className="small muted">Base de données et fichiers dans ce navigateur uniquement ; sauvegarde et restauration depuis la barre latérale</td></tr>
         </tbody></table>
       </Card>
-      <Card title="Analyses récentes">
+      <Card title="Analyses récentes" sub="Derniers rapports générés, avec leur indice de confiance.">
         {hist.length ? <ul className="hist">{hist.map((h) => <li key={h.id}><span className="badge">{h.kind}</span> {h.title ?? `#${h.target_id ?? ''}`} <span className="muted small">confiance {fmt(h.confidence, 0)} · {new Date(h.created_at).toLocaleString('fr-FR')}</span></li>)}</ul>
           : <div className="muted small">Aucune analyse pour l'instant.</div>}
       </Card>

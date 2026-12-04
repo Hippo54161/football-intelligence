@@ -372,7 +372,7 @@ function Momentum({ d }: { d: Any }) {
       <div className="legend-row small">
         <span><i className="sw" style={{ background: TEAM_COLOR.home }} />{d.match.home.name} (au-dessus)</span>
         <span><i className="sw" style={{ background: TEAM_COLOR.away }} />{d.match.away.name} (en dessous)</span>
-        <span className="muted">● but · barre = différence de menace créée chaque minute (xT des passes et conduites réussies + xG des tirs), lissée sur 3 minutes</span>
+        <span className="muted">● = but</span>
       </div>
       {d.xt_model && !d.xt_model.available && <p className="small warn">Modèle xT indisponible ({d.xt_model.reason}) : seuls les xG des tirs alimentent la dynamique.</p>}
     </>
@@ -488,7 +488,7 @@ const GROUPS: [string, string[]][] = [
     'pressure_pass_pct', 'through_balls', 'switches', 'long_balls', 'long_balls_pct', 'crosses', 'carry_progress_m', 'dribbles_ok']],
   ['Défense et duels', ['tackles_won', 'interceptions', 'recoveries', 'high_regains', 'pressures', 'ppda', 'aerial_pct', 'fouls', 'gk_saves']],
 ]
-const short = (label: string) => label.split(' (')[0]
+const short = (label: string) => label.replace(/ \(([^)]*)\)/g, (m, inner: string) => (inner.length <= 4 ? m : ''))
 const lead = (s: Any): Side | null => {
   if (s.home == null || s.away == null || Number(s.home) === Number(s.away)) return null
   const hi = Number(s.home) > Number(s.away)
@@ -529,7 +529,7 @@ function Comparison({ d }: { d: Any }) {
 function Scorers({ d }: { d: Any }) {
   const goals = d.shots.filter((s: Any) => s.outcome === 'goal').sort((a: Any, b: Any) => a.minute - b.minute || a.second - b.second)
   if (!goals.length) return null
-  const line = (s: Any) => <span key={`${s.minute}-${s.second}-${s.player}`}>⚽ {s.player?.split(' ').slice(-1)[0] ?? '?'} {s.minute + 1}'{s.situation === 'penalty' ? ' (pen.)' : ''}</span>
+  const line = (s: Any) => <span key={`${s.minute}-${s.second}-${s.player}`}>⚽ {s.player ?? '?'} {s.minute + 1}'{s.situation === 'penalty' ? ' (pen.)' : ''}</span>
   return <div className="sb-goals"><div>{goals.filter((s: Any) => s.team === 'home').map(line)}</div><div>{goals.filter((s: Any) => s.team === 'away').map(line)}</div></div>
 }
 

@@ -398,7 +398,7 @@ def player_analysis(db: Session, pid: int, season: str | None = None, min_minute
 
     return {
         "type": "player", "season": season, "generated_at": pd.Timestamp.utcnow().isoformat(),
-        "identity": {"id": player.id, "name": player.name, "age": row.get("age") if not pd.isna(row.get("age")) else None,
+        "identity": {"id": player.id, "name": player.name, "short_name": player.short_name, "age": row.get("age") if not pd.isna(row.get("age")) else None,
                      "nationality": player.nationality, "club_id": player.club_id, "club": club.name if club else None,
                      "league": club.league if club else None, "position": player.position,
                      "position_group": group, "position_group_label": POSITION_GROUP_LABELS.get(group),

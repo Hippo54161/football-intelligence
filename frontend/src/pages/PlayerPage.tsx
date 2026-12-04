@@ -82,9 +82,10 @@ function Header({ r, rt, openClub }: { r: Any; rt: Any; openClub: (id: number) =
   const score = rt?.overall
   return (
     <section className="card player-head">
-      {id.photo_url ? <img className="avatar" src={id.photo_url} alt={id.name} /> : <div className="avatar">{initials(id.name)}</div>}
+      {id.photo_url ? <img className="avatar" src={id.photo_url} alt={id.name} /> : <div className="avatar">{initials(id.short_name ?? id.name)}</div>}
       <div className="ph-main">
-        <h1>{id.name} {id.shirt_number && <span className="muted">#{id.shirt_number}</span>}</h1>
+        <h1>{id.short_name ?? id.name} {id.shirt_number && <span className="muted">#{id.shirt_number}</span>}</h1>
+        {id.short_name && id.short_name !== id.name && <div className="ph-full">{id.name}</div>}
         <div className="ph-sub">{id.position ?? 'Poste ?'}{id.secondary_positions ? ` · aussi ${id.secondary_positions}` : ''} · {rt?.role_label ?? id.position_group_label ?? ''}
           {id.club && <> · <button className="link" onClick={() => openClub(id.club_id)}>{id.club}</button></>} · {id.competition ?? id.league ?? ''} · saison {r.season}</div>
       </div>
@@ -110,7 +111,9 @@ function Overview({ r, rt, openClip }: { r: Any; rt: Any; openClip: (k: string) 
     <div className="grid">
       <Card span={3}>
         <div className="kpis">
-          {tile('Note globale', rt?.overall, rt?.available ? `référentiel ${rt.role_label}` : null)}
+          {rt?.available
+            ? tile('Note globale', rt?.overall, `référentiel ${rt.role_label}`)
+            : tile('Buts + passes décisives', (t.goals ?? 0) + (t.assists ?? 0), t.xg != null || t.xa != null ? `xG + xA ${fmt((t.xg ?? 0) + (t.xa ?? 0))} · ${fmt(id.minutes)} min` : null)}
           {tile('Matchs', id.appearances, `${fmt(id.starts)} titularisations`)}
           {tile('Minutes', id.minutes, id.sub_appearances != null ? `${id.sub_appearances} entrées en jeu` : null)}
           {tile('Buts', t.goals, `xG ${fmt(t.xg)}`, 'goals')}
@@ -119,8 +122,8 @@ function Overview({ r, rt, openClip }: { r: Any; rt: Any; openClip: (k: string) 
           {tile('Duels gagnés', t.duels_won, t.duels ? `sur ${t.duels}` : null, 'duels')}
           {tile('Occasions créées', t.key_passes, t.big_chances_created != null ? `${t.big_chances_created} grosses occasions` : 'passes clés', 'key_passes')}
           {tile('Contributions défensives', defContrib || null, 'tacles gagnés + interceptions + récupérations', 'recoveries')}
-          {tile('Vitesse max.', r.physical.available ? r.physical.top_speed_kmh : null, r.physical.available ? 'km/h (GPS)' : 'pas de GPS')}
-          {tile('Distance / match', r.physical.averages_by_type?.match?.total_distance_m != null ? Math.round(r.physical.averages_by_type.match.total_distance_m) : null, 'm (GPS)')}
+          {r.physical.available && tile('Vitesse max.', r.physical.top_speed_kmh, 'km/h (GPS)')}
+          {r.physical.available && tile('Distance / match', r.physical.averages_by_type?.match?.total_distance_m != null ? Math.round(r.physical.averages_by_type.match.total_distance_m) : null, 'm (GPS)')}
         </div>
       </Card>
       <Card title="Informations générales">
