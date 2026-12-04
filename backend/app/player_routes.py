@@ -317,7 +317,9 @@ def import_statsbomb_match(db: Session, match: dict, events: list[dict], lineups
     mid = match.get("match_id")
     done = [f for f in db.scalars(select(ImportedFile).where(ImportedFile.source.like("StatsBomb%")))
             if (f.meta or {}).get("statsbomb_match_id") == mid] if mid is not None else []
+    _set_short_names(db, lineups)
     if done and not force:
+        db.commit()
         return {"match_id": mid, "status": "already_imported", "files": [f.id for f in done]}
     for f in done:   # re-import: replace the previous rows of this match, never duplicate them
         for model in (PlayerStat, TeamMatchStat, Event):
@@ -343,8 +345,21 @@ def import_statsbomb_match(db: Session, match: dict, events: list[dict], lineups
             res = import_stats(db, rec, path, competition=competition, default_season=season)
             rec.meta = {**rec.meta, "statsbomb_match_id": mid, "competition": competition}
             out["rows"][kind] = res.get("imported")
+    _set_short_names(db, lineups)
     db.commit()
     return out
+
+
+def _set_short_names(db: Session, lineups: list[dict]) -> None:
+    """Store the provider's usual name (StatsBomb 'player_nickname') next to the full registered name."""
+    for team in lineups or []:
+        for p in team.get("lineup", []):
+            nick = p.get("player_nickname")
+            if not nick or nick == p.get("player_name"):
+                continue
+            for pl in db.scalars(select(Player).where(Player.name == p.get("player_name"))):
+                pl.short_name = nick
+    db.flush()
 
 
 @router.post("/connectors/statsbomb/match")

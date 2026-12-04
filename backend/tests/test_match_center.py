@@ -140,3 +140,18 @@ def test_enriched_statsbomb_details_and_reimport_without_duplicates():
     d = c.get(f"/api/matches/{mid}/players/{ten['player_id']}").json()["detail"]
     assert d["xa"] == 0.4 and d["through_balls"] == 1 and d["passes_under_pressure"] == 1 and d["pressure_pass_pct"] == 100
     assert mc["segments"][1]["home_xg"] == 0.4
+
+
+def test_usual_name_from_statsbomb_nickname_is_used_for_display():
+    match = {**MATCH, "match_id": 777011, "home_team": {"home_team_name": "NK Home", "managers": []},
+             "away_team": {"away_team_name": "NK Away", "managers": []}, "home_score": 1, "away_score": 0}
+    pos = [{"position": "Center Forward", "from": "00:00", "to": None, "start_reason": "Starting XI"}]
+    lineups = [{**LINEUPS[0], "team_name": "NK Home", "lineup": [{"player_name": "Lionel Andrés Nk Cuccittini", "player_nickname": "Lionel Nk",
+                                                                   "jersey_number": 10, "cards": [], "positions": pos}]},
+               {**LINEUPS[1], "team_name": "NK Away", "lineup": []}]
+    events = [_ev("s1", "Shot", "NK Home", "Lionel Andrés Nk Cuccittini", [110, 40], minute=21, shot={
+        "statsbomb_xg": 0.4, "outcome": {"name": "Goal"}, "type": {"name": "Open Play"}, "body_part": {"name": "Left Foot"}})]
+    c.post("/api/connectors/statsbomb/match", json={"match": match, "events": events, "lineups": lineups, "competition": "NK Cup", "season": "2022"})
+    mid = next(x["id"] for x in c.get("/api/match-center/matches").json() if x["home"] == "NK Home")
+    mc = c.get(f"/api/matches/{mid}/center").json()
+    assert mc["shots"][0]["player"] == "Lionel Nk" and mc["lineups"]["home"][0]["name"] == "Lionel Nk"

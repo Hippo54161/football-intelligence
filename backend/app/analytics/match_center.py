@@ -291,7 +291,7 @@ def match_center(db: Session, match_id: int) -> dict:
     clubs = {m.home_club_id: "home", m.away_club_id: "away"}
     cname = {c.id: c.name for c in db.scalars(select(Club).where(Club.id.in_(clubs)))}
     players = {p.id: p for p in db.scalars(select(Player))}
-    names = {pid: p.name for pid, p in players.items()}
+    names = {pid: p.short_name or p.name for pid, p in players.items()}
     events = list(db.scalars(select(Event).where(Event.match_id == match_id).order_by(Event.period, Event.minute, Event.second)))
     model = train_xt(db) if events else None
     ev = {"home": [e for e in events if e.club_id == m.home_club_id], "away": [e for e in events if e.club_id == m.away_club_id]}
@@ -398,7 +398,7 @@ def highlights(evs: list[Event], chain_of: dict[int, int | None]) -> list[dict]:
 
 def match_player(db: Session, match_id: int, player_id: int) -> dict:
     evs = list(db.scalars(select(Event).where(Event.match_id == match_id, Event.player_id == player_id)))
-    names = {p.id: p.name for p in db.scalars(select(Player))}
+    names = {p.id: p.short_name or p.name for p in db.scalars(select(Player))}
     if not evs:
         return {"available": False, "player": names.get(player_id), "reason": "Aucune action localisée pour ce joueur dans ce match."}
     return {"available": True, "player": names.get(player_id), "line": _player_line(evs, train_xt(db)), "detail": detail_line(evs),
@@ -422,7 +422,7 @@ def match_events(db: Session, match_id: int) -> dict:
     if not m:
         raise ValueError("Match inconnu")
     side_of = {m.home_club_id: "home", m.away_club_id: "away"}
-    names = {p.id: p.name for p in db.scalars(select(Player))}
+    names = {p.id: p.short_name or p.name for p in db.scalars(select(Player))}
     evs = [e for e in db.scalars(select(Event).where(Event.match_id == match_id)) if e.club_id in side_of]
     evs.sort(key=lambda e: (e.period or 1, e.minute or 0, e.second or 0, e.id))
     out, chains = [], []

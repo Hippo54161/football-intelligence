@@ -42,6 +42,7 @@ class Player(Base):
     height_cm: Mapped[float | None] = mapped_column(Float)
     weight_kg: Mapped[float | None] = mapped_column(Float)
     shirt_number: Mapped[int | None] = mapped_column(Integer)
+    short_name: Mapped[str | None] = mapped_column(String(100))  # usual name from the provider (e.g. 'Lionel Messi')
     photo_url: Mapped[str | None] = mapped_column(String(500))
     club_history: Mapped[list | None] = mapped_column(JSON)  # [{"club","from","to"}], only from imported data
     club: Mapped[Club | None] = relationship(back_populates="players")
