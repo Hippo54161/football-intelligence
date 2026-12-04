@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from .analytics.xg_model import describe as xg_describe, xg as open_xg
 from .db import get_db
 from .models import Event, GpsSession, ImportedFile, PlayerStat, TeamMatchStat, VideoAsset
 
@@ -33,7 +34,7 @@ ACTION_TYPES = {
 # Statistic columns (StatsBomb converter names) each action type makes measurable.
 STATS_BY_TYPE = {
     "pass": ["Passes Attempted", "Passes Completed", "KP", "Ast", "PrgP", "Crosses Attempted", "Crosses Completed"],
-    "shot": ["Sh", "SoT", "Gls", "PK"], "carry": ["PrgC"], "dribble": ["Dribbles Attempted", "Dribbles Completed"],
+    "shot": ["Sh", "SoT", "Gls", "PK", "xG", "npxG"], "carry": ["PrgC"], "dribble": ["Dribbles Attempted", "Dribbles Completed"],
     "tackle": ["Tackles", "Tackles Won"], "interception": ["Int"], "recovery": ["Recoveries"],
     "pressure": ["Pressures"], "block": ["Blocks"],
 }
@@ -41,7 +42,7 @@ ALL_COUNTS = {k for v in STATS_BY_TYPE.values() for k in v} | {
     "xG", "npxG", "xAG", "Yellow Cards", "Red Cards", "Touches in Box", "Aerials", "Aerials Won", "Duels", "Duels Won", "Errors"}
 TEAM_BY_TYPE = {
     "pass": ["Passes Completed", "Passes Attempted", "Progressive Passes", "Key Passes", "Final Third Entries", "Crosses"],
-    "shot": ["Shots", "SoT", "Shots Against", "Set Piece Goals"], "carry": ["Progressive Carries"],
+    "shot": ["Shots", "SoT", "Shots Against", "Set Piece Goals", "xG", "xGA"], "carry": ["Progressive Carries"],
     "tackle": ["Tackles"], "interception": ["Interceptions"], "recovery": ["Recoveries"],
 }
 TEAM_ALWAYS = ["Team", "Opponent", "Date", "Venue", "Competition", "Season", "Goals For", "Goals Against", "Formation", "Coach"]
@@ -251,7 +252,8 @@ def to_statsbomb(c: dict) -> tuple[dict, list[dict], list[dict]]:
                 e["pass"]["recipient"] = {"name": rec}
         elif t == "shot":
             e["type"] = {"name": "Shot"}
-            e["shot"] = {"outcome": {"name": outcome_shot.get(o or "", "Off T")},
+            e["shot"] = {"statsbomb_xg": open_xg(a["x"], a["y"], header=a.get("body_part") == "head", situation=a.get("situation")),
+                         "outcome": {"name": outcome_shot.get(o or "", "Off T")},
                          "type": {"name": {"penalty": "Penalty", "free_kick": "Free Kick", "corner": "Corner"}.get(a.get("situation") or "", "Open Play")},
                          "body_part": {"name": {"head": "Head", "left_foot": "Left Foot", "right_foot": "Right Foot"}.get(a.get("body_part") or "", "Other")}}
         elif t == "carry":
@@ -285,8 +287,8 @@ def to_statsbomb(c: dict) -> tuple[dict, list[dict], list[dict]]:
     return match, events, lineups
 
 
-def _remove_publication(db: Session, v: VideoAsset) -> None:
-    for fid in ((v.meta or {}).get("coding_published") or {}).get("files", []):
+def _remove_publication(db: Session, v: VideoAsset, key: str = "coding_published") -> None:
+    for fid in ((v.meta or {}).get(key) or {}).get("files", []):
         for model in (GpsSession, PlayerStat, TeamMatchStat, Event):
             db.execute(delete(model).where(model.source_file_id == fid))
         f = db.get(ImportedFile, fid)
@@ -414,4 +416,121 @@ def put_vision(vid: int, body: VisionSummary, db: Session = Depends(get_db)):
 @router.get("/videos/{vid}/vision")
 def get_vision(vid: int, db: Session = Depends(get_db)):
     v = _video(db, vid)
-    return (v.meta or {}).get("vision") or {"available": False}
+    vis = (v.meta or {}).get("vision")
+    return {**vis, "published": (v.meta or {}).get("vision_published")} if vis else {"available": False}
+
+
+@router.get("/xg/model")
+def xg_model_info():
+    """Open xG model used for coded shots: coefficients, training data and cross-validated metrics."""
+    return xg_describe()
+
+
+# ------------------------------------------------------------------ detection results -> match data
+class VisionPublish(BaseModel):
+    home: str = Field(min_length=1)
+    away: str = Field(min_length=1)
+    a_is: str = "home"                 # which side team A (first shirt colour) is: home | away
+    date: str
+    home_score: int | None = Field(None, ge=0)   # known from another source; detection cannot see the score
+    away_score: int | None = Field(None, ge=0)
+    competition: str | None = None
+    season: str | None = None
+
+
+@router.post("/videos/{vid}/vision/publish")
+def publish_vision(vid: int, body: VisionPublish, db: Session = Depends(get_db)):
+    """Turns a saved detection run into match data for both clubs (estimated possession), imported through the
+    regular pipeline with its own source; the detailed tracking statistics stay attached to the match."""
+    import tempfile
+    from pathlib import Path
+
+    from .connectors.statsbomb import season_label
+    from .importers.stats import import_stats
+    from .models import Club
+
+    v = _video(db, vid)
+    vis = (v.meta or {}).get("vision")
+    if not vis:
+        raise HTTPException(400, "Aucune détection enregistrée pour cette vidéo")
+    if body.a_is not in ("home", "away") or body.home.strip().lower() == body.away.strip().lower():
+        raise HTTPException(400, "Équipes invalides")
+    try:
+        datetime.fromisoformat(body.date)
+    except ValueError as e:
+        raise HTTPException(400, "Date du match au format AAAA-MM-JJ") from e
+    season = season_label(body.season or body.date[:4])
+    competition = body.competition or "Compétition non renseignée"
+    poss = (vis.get("teams") or {}).get("possession") or {}
+    side_of = {"A": body.a_is, "B": "away" if body.a_is == "home" else "home"}
+    pct = {side_of["A"]: poss.get("pctA"), side_of["B"]: poss.get("pctB")}
+    rows = []
+    for side, team, opp in (("home", body.home, body.away), ("away", body.away, body.home)):
+        row = {"Team": team, "Opponent": opp, "Date": body.date, "Venue": "Home" if side == "home" else "Away",
+               "Competition": competition, "Season": season}
+        if pct[side] is not None:
+            row["Possession"] = pct[side]
+        if body.home_score is not None and body.away_score is not None:
+            gf, ga = (body.home_score, body.away_score) if side == "home" else (body.away_score, body.home_score)
+            row["Goals For"], row["Goals Against"] = gf, ga
+        rows.append(row)
+    _remove_publication(db, v, key="vision_published")
+    files: list[int] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        if any("Possession" in r or "Goals For" in r for r in rows):
+            path = Path(tmp) / f"detection_video_{vid}_team.csv"
+            pd.DataFrame(rows).to_csv(path, index=False)
+            rec = ImportedFile(filename=f"Détection vidéo — {v.title} (équipes)", category="stats", file_format="csv",
+                               source="Détection vidéo automatique", source_reliability="unknown", season=season,
+                               meta={"video_id": vid, "data_class": "estimated"}, issues=[],
+                               history=[{"at": datetime.utcnow().isoformat(), "action": "vision_publish"}])
+            db.add(rec)
+            db.flush()
+            import_stats(db, rec, path, competition=competition, default_season=season)
+            files.append(rec.id)
+    ids = {n: c.id for n, c in ((n, db.scalars(select(Club).where(Club.name == n)).first()) for n in (body.home, body.away)) if c}
+    if len(ids) < 2:   # no possession to import: still register both clubs so the analysis can be attached
+        for n in (body.home, body.away):
+            if n not in ids:
+                club = Club(name=n)
+                db.add(club)
+                db.flush()
+                ids[n] = club.id
+    db.flush()
+    ev = db.scalars(select(TeamMatchStat).where(TeamMatchStat.source_file_id.in_(files or [-1]))).first()
+    v.match_id = ev.match_id if ev else v.match_id
+    v.meta = {**(v.meta or {}), "vision_published": {
+        "at": datetime.utcnow().isoformat(), "files": files, "home": body.home, "away": body.away, "date": body.date,
+        "competition": competition, "season": season, "a_is": body.a_is,
+        "club_ids": {"home": ids[body.home], "away": ids[body.away]}, "match_id": v.match_id}}
+    db.commit()
+    return {"published": True, "match_id": v.match_id, "club_ids": v.meta["vision_published"]["club_ids"], "files": files}
+
+
+@router.get("/clubs/{club_id}/video-analyses")
+def club_video_analyses(club_id: int, db: Session = Depends(get_db)):
+    """Automatic video analyses published for this club, seen from the club's side."""
+    out = []
+    for v in db.scalars(select(VideoAsset)):
+        pub, vis = (v.meta or {}).get("vision_published"), (v.meta or {}).get("vision")
+        if not pub or not vis or club_id not in (pub["club_ids"]["home"], pub["club_ids"]["away"]):
+            continue
+        side = "home" if pub["club_ids"]["home"] == club_id else "away"
+        mine = "A" if pub["a_is"] == side else "B"
+        other = "B" if mine == "A" else "A"
+        teams = vis.get("teams") or {}
+        poss = teams.get("possession") or {}
+        timeline = [{"label": b.get("label"), "visible_us": b.get(mine.lower()), "visible_them": b.get(other.lower()),
+                     "ball": b.get("ball"), "possession_us": b.get(f"poss{mine}"), "possession_them": b.get(f"poss{other}")}
+                    for b in vis.get("timeline") or []]
+        out.append({
+            "video_id": v.id, "video": v.title, "date": pub["date"], "competition": pub["competition"],
+            "opponent": pub["away"] if side == "home" else pub["home"], "venue": side, "match_id": pub.get("match_id"),
+            "us": {"color": (teams.get(mine) or {}).get("color"), **((teams.get(mine) or {}).get("stats") or {})},
+            "them": {"color": (teams.get(other) or {}).get("color"), **((teams.get(other) or {}).get("stats") or {})},
+            "possession_us": poss.get(f"pct{mine}"), "possession_them": poss.get(f"pct{other}"),
+            "possession_frames": (poss.get("A") or 0) + (poss.get("B") or 0), "frames": vis.get("frames"), "fps": vis.get("fps"),
+            "ball_detections": vis.get("ball_detections"), "timeline": timeline, "calibrated": vis.get("calibrated"),
+            "method": vis.get("method"), "data_class": "estimated",
+        })
+    return sorted(out, key=lambda x: x["date"], reverse=True)

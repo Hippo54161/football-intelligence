@@ -1,0 +1,46 @@
+{
+  "name": "Football Intelligence open xG v1",
+  "trained_on": "2026-12-04",
+  "features": [
+    "distance_m",
+    "angle_rad",
+    "log_distance",
+    "header",
+    "direct_free_kick",
+    "set_piece_phase"
+  ],
+  "coef": [
+    -0.135554,
+    1.824555,
+    0.582727,
+    -0.963,
+    0.782315,
+    -0.495653
+  ],
+  "intercept": -2.575717,
+  "penalty_xg": 0.7037,
+  "n_shots": 5606,
+  "n_penalties": 81,
+  "n_matches": 230,
+  "metrics": {
+    "log_loss": 0.2633,
+    "brier": 0.0734,
+    "auc": 0.76,
+    "goal_rate": 0.0904,
+    "mean_xg": 0.0904,
+    "statsbomb_ref": {
+      "log_loss": 0.2449,
+      "brier": 0.0679,
+      "auc": 0.7986
+    },
+    "corr_with_statsbomb": 0.8187
+  },
+  "sources": [
+    "FIFA World Cup 2018",
+    "FIFA World Cup 2022",
+    "UEFA Euro 2020",
+    "UEFA Euro 2024"
+  ],
+  "data": "StatsBomb Open Data (https://github.com/statsbomb/open-data), attribution required",
+  "method": "Régression logistique (distance, angle d'ouverture du but, log-distance, tête, coup franc direct, phase arrêtée) ; métriques en validation croisée 5 plis ; penalties = taux de réussite observé."
+}

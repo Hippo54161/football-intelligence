@@ -1,11 +1,11 @@
 /* Manual video coding: watch a YouTube link (official embedded player) or a stored video, code actions
    on a pitch, publish them as real located events + player match statistics. */
 import { useEffect, useRef, useState, type MouseEvent, type MutableRefObject } from 'react'
-import { api, type Any } from '../api'
+import { api, fmt, type Any } from '../api'
 import { videoUrl } from '../engine'
 import { mx, my, Pitch } from '../pitch'
 import { Card, Empty } from '../ui'
-import { checks, KEY_HELP, KEYMAP, liveStats, matchMinute, parseRoster } from '../analyst/coding-assist'
+import { checks, KEY_HELP, KEYMAP, liveStats, matchMinute, parseRoster, shotsXg, type XgModel } from '../analyst/coding-assist'
 
 type Side = 'home' | 'away'
 type Player = { name: string; number: number | null; position: string | null; starter: boolean; in_min: number | null; out_min: number | null }
@@ -307,6 +307,8 @@ function CodePanel({ vid, c, clock, onChange }: { vid: number; c: Coding; clock:
   const teamName = team === 'home' ? c.setup.home : c.setup.away
   const stats = liveStats(c.actions)
   const issues = checks(c.actions, c.roster, c.setup)
+  const [xgModel, setXgModel] = useState<XgModel | null>(null)
+  useEffect(() => { api.get('/xg/model').then(setXgModel).catch(() => setXgModel(null)) }, [])
 
   const chooseType = (k: string) => {
     typeRef.current = k; outcomeRef.current = OUTCOMES[k]?.[0]?.v ?? ''
@@ -459,6 +461,7 @@ function CodePanel({ vid, c, clock, onChange }: { vid: number; c: Coding; clock:
           </div>) : <Empty>Les comptages apparaissent dès la première action codée.</Empty>}
         <p className="small muted">Comptages des seules actions codées : ce ne sont des totaux de match que si le codage est complet.</p>
       </Card>
+      {xgModel && <ChancesCard c={c} m={xgModel} onSeek={(t) => clock.current?.seek(Math.max(0, t - 4))} />}
       <Card title={`Contrôles (${issues.length})`}>
         {!issues.length ? <p className="small good-t">Aucune incohérence détectée.</p> : (
           <ul className="alerts">{issues.map((i, k) => (
@@ -467,6 +470,56 @@ function CodePanel({ vid, c, clock, onChange }: { vid: number; c: Coding; clock:
             </li>))}</ul>)}
       </Card>
     </>
+  )
+}
+
+const SHOT_COLOR: Record<string, string> = { goal: 'var(--accent)', on_target: 'var(--series-1)', off_target: 'var(--text-muted)', blocked: 'var(--fail)' }
+
+function ChancesCard({ c, m, onSeek }: { c: Coding; m: XgModel; onSeek: (t: number) => void }) {
+  const r = shotsXg(c.actions, m, c.setup)
+  const goals = (side: Side) => r.shots.filter((x) => x.team === side && x.outcome === 'goal').length
+  const onT = (side: Side) => r.shots.filter((x) => x.team === side && (x.outcome === 'goal' || x.outcome === 'on_target')).length
+  const name = (side: Side) => (side === 'home' ? c.setup.home : c.setup.away)
+  return (
+    <Card title="Occasions & xG" span={3}>
+      {!r.shots.length ? <Empty>Codez les tirs (touche T) : chacun reçoit son xG et apparaît ici.</Empty> : (
+        <>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="tbl">
+              <thead><tr><th>Équipe</th><th>xG</th><th>Tirs</th><th>Cadrés</th><th>Buts</th><th>Grosses occasions (xG ≥ 0,3)</th><th>xG par tir</th></tr></thead>
+              <tbody>{(['home', 'away'] as Side[]).map((side) => {
+                const n = r.shots.filter((x) => x.team === side).length
+                const tot = side === 'home' ? r.home : r.away
+                return <tr key={side}><td>{name(side)}</td><td><b>{fmt(tot, 2)}</b></td><td>{n}</td><td>{onT(side)}</td><td>{goals(side)}</td>
+                  <td>{side === 'home' ? r.bigHome : r.bigAway}</td><td>{n ? fmt(tot / n, 2) : '—'}</td></tr>
+              })}</tbody>
+            </table>
+          </div>
+          <div className="heat-row">
+            {(['home', 'away'] as Side[]).map((side) => (
+              <div key={side}>
+                <h4 className="block-t">{name(side)} : occasions (attaque vers la droite)</h4>
+                <Pitch title={`Occasions ${name(side)}`} onExport>
+                  {r.shots.filter((x) => x.team === side).map((x, i) => (
+                    <circle key={i} cx={mx(x.x)} cy={my(x.y)} r={0.8 + 5 * Math.sqrt(x.xg)} fill={SHOT_COLOR[x.outcome ?? 'off_target'] ?? 'var(--text-muted)'}
+                      fillOpacity={0.75} stroke="#000" strokeWidth={0.2} className="hit" onClick={() => onSeek(x.t)}>
+                      <title>{`${x.minute}' ${x.player} — xG ${fmt(x.xg, 2)} (${x.outcome ?? '?'})`}</title></circle>))}
+                </Pitch>
+              </div>))}
+            <div>
+              <h4 className="block-t">xG par quart d'heure</h4>
+              <table className="tbl"><thead><tr><th>Période</th><th>{c.setup.home}</th><th>{c.setup.away}</th></tr></thead>
+                <tbody>{r.blocks.map((b) => <tr key={b.label}><td>{b.label}</td><td>{fmt(b.home, 2)}</td><td>{fmt(b.away, 2)}</td></tr>)}</tbody></table>
+            </div>
+          </div>
+          <div className="legend-row small">
+            <span><i className="sw" style={{ background: 'var(--accent)' }} />But</span><span><i className="sw" style={{ background: 'var(--series-1)' }} />Cadré</span>
+            <span><i className="sw" style={{ background: 'var(--text-muted)' }} />Non cadré</span><span><i className="sw" style={{ background: 'var(--fail)' }} />Contré</span>
+            <span className="muted">Taille = xG · clic = revoir le tir</span>
+          </div>
+        </>)}
+      <p className="small muted">xG estimé par un modèle ouvert (régression logistique sur la distance, l'angle, la surface de contact et la situation), entraîné sur {m.n_shots} tirs réels de {m.n_matches} matchs StatsBomb Open Data ({(m.sources ?? []).join(', ')}). AUC {String((m.metrics as Any)?.auc)} en validation croisée, contre {String((m.metrics as Any)?.statsbomb_ref?.auc)} pour le xG StatsBomb, qui utilise aussi la position des défenseurs. Il ne connaît ni le placement du gardien ni la pression : c'est une estimation.</p>
+    </Card>
   )
 }
 

@@ -56,3 +56,23 @@ test('teams from shirt colours, referee left out', () => {
   assert.equal(t[1], t[2]); assert.equal(t[2], t[3]); assert.equal(t[4], t[5]); assert.notEqual(t[1], t[4])
   assert.equal(t[7], null)
 })
+
+test('camera pan: still players keep their identity', async () => {
+  const { updateTracks } = await import('../src/vision/track.ts')
+  const tracks = [], id = { v: 1 }
+  const cols = [[200, 30, 30], [30, 30, 200], [200, 30, 30], [30, 30, 200]]
+  for (let k = 0; k <= 12; k++) {
+    const pan = -90 * k              // camera pans 90 px per step: boxes never overlap between frames
+    updateTracks(tracks, [100, 300, 500, 700].map((x, i) => box(x + pan, 300 + i * 10, cols[i])), k * 0.5, null, id)
+  }
+  assert.equal(tracks.length, 4)
+  assert.ok(tracks.every((t) => t.samples.length === 13))
+})
+
+test('possession: closest team to the ball', async () => {
+  const { possession } = await import('../src/vision/track.ts')
+  const tA = { id: 1, team: 0, lastSeen: 2, samples: [0, 1, 2].map((t) => ({ t, box: box(100, 300) })) }
+  const tB = { id: 2, team: 1, lastSeen: 2, samples: [0, 1, 2].map((t) => ({ t, box: box(400, 300) })) }
+  const p = possession([tA, tB], [{ t: 0, x: 105, y: 295 }, { t: 1, x: 110, y: 298 }, { t: 2, x: 395, y: 299 }, { t: 3, x: 0, y: 0 }])
+  assert.deepEqual([p.A, p.B, p.pctA, p.frames_with_ball, p.free], [2, 1, 67, 4, 1])
+})

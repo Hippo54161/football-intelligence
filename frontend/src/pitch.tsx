@@ -138,7 +138,7 @@ export function ShotMapView({ data }: { data: Any }) {
         <span><i className="sw round" style={{ background: 'var(--series-2)' }} />But</span>
         <span><i className="sw round" style={{ background: 'var(--series-1)', opacity: .6 }} />Cadré</span>
         <span><i className="sw round hollow" style={{ borderColor: 'var(--series-1)' }} />Non cadré</span>
-        <span>✕ Contré</span><span className="muted">Taille = xG fournisseur</span>
+        <span>✕ Contré</span><span className="muted">Taille = xG (fournisseur, ou modèle ouvert pour les tirs codés en vidéo)</span>
       </div>
       {sel && <div className="detail small">{sel.minute}' · {sel.outcome} · xG {fmt(sel.xg, 3)} · {sel.distance_m} m · {sel.body_part ?? 'pied inconnu'} · {sel.situation ?? 'situation inconnue'}</div>}
     </div>

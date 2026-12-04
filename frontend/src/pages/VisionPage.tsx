@@ -6,7 +6,7 @@ import { videoUrl } from '../engine'
 import { HeatLayer, mx, my, Pitch } from '../pitch'
 import { Card, Empty, Limits } from '../ui'
 import { analyseVideo, loadDetector, MODELS, type Detector, type ModelName, type RunResult } from '../vision/run'
-import { assignTeams, homography, LANDMARKS, occupancy, PITCH_L, PITCH_W, project, trackStats, type Box, type H, type TrackStats } from '../vision/track'
+import { assignTeams, homography, LANDMARKS, occupancy, PITCH_L, PITCH_W, possession, project, teamStats, trackStats, type Box, type H, type TrackStats } from '../vision/track'
 
 type Pair = { img: [number, number]; name: string }
 
@@ -187,6 +187,7 @@ function Workspace({ vid, file }: { vid: number; file?: File }) {
 
       {result && <Results vid={vid} res={result} onSaved={setSaved} />}
       {!result && saved && <SavedSummary s={saved} />}
+      {saved && <PublishMatch vid={vid} s={saved} />}
     </>
   )
 }
@@ -216,8 +217,10 @@ function Results({ vid, res, onSaved }: { vid: number; res: RunResult; onSaved: 
     return cs.length ? `rgb(${[0, 1, 2].map((i) => Math.round(cs.reduce((a, c) => a + c[i], 0) / cs.length)).join(',')})` : '#888'
   })
   const heat = [0, 1].map((team) => occupancy(kept.filter((t) => t.team === team).flatMap((t) => t.samples)))
-  // Per 10-minute block: players visible per frame for each team, ball seen on how many frames.
-  const blocks: { label: string; a: number; b: number; ball: number }[] = []
+  const tstats = teamStats(res.tracks, res.frames, res.fps)
+  const poss = possession(res.tracks, res.balls)
+  // Per 10-minute block: players visible per frame for each team, ball seen, estimated possession.
+  const blocks: { label: string; a: number; b: number; ball: number; possA: number | null; possB: number | null }[] = []
   {
     const span = 600, start = res.from
     const nb = Math.max(1, Math.ceil((res.to - res.from) / span))
@@ -228,13 +231,14 @@ function Results({ vid, res, onSaved }: { vid: number; res: RunResult; onSaved: 
       let a = 0, b = 0
       for (const [t, team] of byTeam) for (const sm of t.samples) if (sm.t >= lo && sm.t < hi) { if (team === 0) a++; else if (team === 1) b++ }
       const ball = res.balls.filter((x) => x.t >= lo && x.t < hi).length
-      blocks.push({ label: `${Math.floor(lo / 60)}–${Math.floor(Math.min(hi, res.to) / 60)} min`, a: a / frames, b: b / frames, ball: Math.round((ball / frames) * 100) })
+      const pp = possession(res.tracks, res.balls, lo, hi)
+      blocks.push({ label: `${Math.floor(lo / 60)}–${Math.floor(Math.min(hi, res.to) / 60)} min`, a: a / frames, b: b / frames, ball: Math.round((ball / frames) * 100), possA: pp.pctA, possB: pp.pctB })
     }
   }
   const summary = () => ({
     model: res.model, backend: res.backend, from_s: res.from, to_s: res.to, fps: res.fps, frames: res.frames, ms_per_frame: res.msPerFrame,
     calibrated: res.calibrated,
-    teams: { A: { color: colors[0], tracks: stats.filter((s) => s.team === 0).length }, B: { color: colors[1], tracks: stats.filter((s) => s.team === 1).length } },
+    teams: { A: { color: colors[0], tracks: stats.filter((s) => s.team === 0).length, stats: tstats.A }, B: { color: colors[1], tracks: stats.filter((s) => s.team === 1).length, stats: tstats.B }, possession: poss },
     // The 1000 longest tracks are kept with the result (a full match produces thousands of short fragments).
     tracks: stats.slice(0, 1000).map((s) => ({ ...s, player: names[s.id] || null })), tracks_total: stats.length,
     heat: res.calibrated ? { A: heat[0], B: heat[1] } : {}, ball_detections: res.balls.length, timeline: blocks,
@@ -278,11 +282,12 @@ function Results({ vid, res, onSaved }: { vid: number; res: RunResult; onSaved: 
               </Pitch>
             </div>
           </div>) : <p className="small warn">Sans calibrage, les positions restent en pixels : pas de heatmap terrain, de distance ni de vitesse.</p>}
+        <TeamTable A={tstats.A} B={tstats.B} poss={poss} colors={colors} />
         {blocks.length > 1 && (
           <div style={{ overflowX: 'auto' }}>
             <h4 className="block-t">Déroulé par tranches de 10 minutes</h4>
-            <table className="tbl"><thead><tr><th>Tranche (temps vidéo)</th><th>Joueurs A visibles / image</th><th>Joueurs B visibles / image</th><th>Ballon vu (% des images)</th></tr></thead>
-              <tbody>{blocks.map((b) => <tr key={b.label}><td>{b.label}</td><td>{fmt(b.a, 1)}</td><td>{fmt(b.b, 1)}</td><td>{b.ball} %</td></tr>)}</tbody></table>
+            <table className="tbl"><thead><tr><th>Tranche (temps vidéo)</th><th>Joueurs A visibles / image</th><th>Joueurs B visibles / image</th><th>Ballon vu (% des images)</th><th>Possession estimée A / B</th></tr></thead>
+              <tbody>{blocks.map((b) => <tr key={b.label}><td>{b.label}</td><td>{fmt(b.a, 1)}</td><td>{fmt(b.b, 1)}</td><td>{b.ball} %</td><td>{b.possA != null ? `${b.possA} % / ${b.possB} %` : '—'}</td></tr>)}</tbody></table>
           </div>)}
         <Limits items={[
           'Estimations par vision : une piste peut changer de joueur lors d\'un croisement ou d\'une occlusion, et un joueur peut être découpé en plusieurs pistes.',
@@ -320,11 +325,12 @@ function SavedSummary({ s }: { s: Any }) {
             <div className="stat-s"><i className="sw" style={{ background: s.teams?.A?.color }} />A <i className="sw" style={{ background: s.teams?.B?.color }} />B · {teamCount(null)} autre(s)</div></div>
           <div className="stat"><div className="stat-l">Ballon détecté</div><div className="stat-v">{s.ball_detections}</div><div className="stat-s">image(s) sur {s.frames}</div></div>
         </div>
+        {s.teams?.A?.stats && <TeamTable A={s.teams.A.stats} B={s.teams.B.stats} poss={s.teams.possession} colors={[s.teams.A.color, s.teams.B.color]} />}
         {!!s.timeline?.length && (
           <div style={{ overflowX: 'auto' }}>
             <h4 className="block-t">Déroulé par tranches de 10 minutes</h4>
-            <table className="tbl"><thead><tr><th>Tranche (temps vidéo)</th><th>Joueurs A visibles / image</th><th>Joueurs B visibles / image</th><th>Ballon vu (% des images)</th></tr></thead>
-              <tbody>{s.timeline.map((b: Any) => <tr key={b.label}><td>{b.label}</td><td>{fmt(b.a, 1)}</td><td>{fmt(b.b, 1)}</td><td>{b.ball} %</td></tr>)}</tbody></table>
+            <table className="tbl"><thead><tr><th>Tranche (temps vidéo)</th><th>Joueurs A visibles / image</th><th>Joueurs B visibles / image</th><th>Ballon vu (% des images)</th><th>Possession estimée A / B</th></tr></thead>
+              <tbody>{s.timeline.map((b: Any) => <tr key={b.label}><td>{b.label}</td><td>{fmt(b.a, 1)}</td><td>{fmt(b.b, 1)}</td><td>{b.ball} %</td><td>{b.possA != null ? `${b.possA} % / ${b.possB} %` : '—'}</td></tr>)}</tbody></table>
           </div>)}
         <p className="small muted">{s.method} · {s.calibrated ? 'calibré' : 'non calibré : positions en pixels uniquement'} · enregistré le {String(s.saved_at ?? '').slice(0, 16).replace('T', ' ')}</p>
       </Card>
@@ -338,5 +344,70 @@ function SavedSummary({ s }: { s: Any }) {
           </div>
         </Card>)}
     </>
+  )
+}
+
+function TeamTable({ A, B, poss, colors }: { A: Any; B: Any; poss?: Any; colors: string[] }) {
+  const rows: [string, (x: Any) => string][] = [
+    ['Pistes (≥ 3 détections)', (x) => String(x.tracks)],
+    ['Joueurs visibles par image (moyenne)', (x) => fmt(x.visible_per_frame, 1)],
+    ['Temps de suivi cumulé (joueur × secondes)', (x) => `${x.player_seconds} s`],
+    ['Durée moyenne d\'une piste', (x) => `${fmt(x.mean_track_s, 1)} s`],
+    ['Durée médiane d\'une piste', (x) => `${fmt(x.median_track_s, 1)} s`],
+    ['Piste la plus longue', (x) => `${x.longest_track_s} s`],
+  ]
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <h4 className="block-t">Statistiques des deux équipes (estimations par vision)</h4>
+      <table className="tbl">
+        <thead><tr><th>Indicateur</th><th><i className="sw" style={{ background: colors[0] }} />Équipe A</th><th><i className="sw" style={{ background: colors[1] }} />Équipe B</th></tr></thead>
+        <tbody>
+          {rows.map(([label, f]) => <tr key={label}><td>{label}</td><td>{f(A)}</td><td>{f(B)}</td></tr>)}
+          {poss && <tr><td>Possession estimée (joueur le plus proche du ballon)</td><td>{poss.pctA != null ? `${poss.pctA} %` : '—'}</td><td>{poss.pctB != null ? `${poss.pctB} %` : '—'}</td></tr>}
+        </tbody>
+      </table>
+      {poss && <p className="small muted">Possession calculée sur {poss.A + poss.B} image(s) où le ballon est détecté près d'un joueur ({poss.contested} disputée(s), {poss.free} sans joueur proche, sur {poss.frames_with_ball} images avec ballon). Distance mesurée dans l'image, sans correction de perspective : ordre de grandeur, pas une statistique officielle.</p>}
+    </div>
+  )
+}
+
+function PublishMatch({ vid, s }: { vid: number; s: Any }) {
+  const pub = s.published
+  const [f, setF] = useState<Any>({ home: '', away: '', a_is: 'home', date: '', competition: '', season: '', home_score: '', away_score: '' })
+  const [msg, setMsg] = useState<{ text: string; clubs?: Any } | null>(null)
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
+  const go = async () => {
+    setMsg(null)
+    const num = (v: string) => (v === '' ? null : +v)
+    try {
+      const r = await api.post(`/videos/${vid}/vision/publish`, { ...f, home_score: num(f.home_score), away_score: num(f.away_score), competition: f.competition || null, season: f.season || null })
+      setMsg({ text: `Données publiées : match ${f.home} – ${f.away} du ${f.date}, possession estimée et statistiques de suivi rattachées aux deux clubs.`, clubs: { [f.home]: r.club_ids.home, [f.away]: r.club_ids.away } })
+    } catch (e) { setMsg({ text: String(e) }) }
+  }
+  const sw = (k: 'A' | 'B') => <i className="sw" style={{ background: s.teams?.[k]?.color }} />
+  return (
+    <Card title="Publier dans l'application" span={3}>
+      <p className="small muted">La vidéo reste ici ; les données de l'analyse vont dans les parties concernées : le match est créé entre les deux clubs (possession estimée importée comme statistique d'équipe, source « Détection vidéo automatique »), et les statistiques de suivi s'affichent dans Club Intelligence pour chaque club, vues de son côté.{pub ? ' Republier remplace la publication précédente.' : ''}</p>
+      <div className="form-row">
+        <input placeholder="Équipe à domicile" value={f.home} onChange={set('home')} />
+        <input placeholder="Équipe à l'extérieur" value={f.away} onChange={set('away')} />
+        <select value={f.a_is} onChange={set('a_is')} title="Quelle couleur détectée est l'équipe à domicile ?">
+          <option value="home">Équipe A (1re couleur) = domicile</option>
+          <option value="away">Équipe A (1re couleur) = extérieur</option>
+        </select>
+        <span className="small">{sw('A')}A {sw('B')}B</span>
+      </div>
+      <div className="form-row">
+        <input type="date" value={f.date} onChange={set('date')} title="Date du match" />
+        <input placeholder="Compétition" value={f.competition} onChange={set('competition')} />
+        <input placeholder="Saison ex. 2022-2023" value={f.season} onChange={set('season')} />
+        <input type="number" min={0} placeholder="Buts domicile (si connu)" value={f.home_score} onChange={set('home_score')} />
+        <input type="number" min={0} placeholder="Buts extérieur (si connu)" value={f.away_score} onChange={set('away_score')} />
+      </div>
+      <p className="small muted">Le score n'est pas détecté par la vidéo : renseignez-le seulement si vous le connaissez (il permet aux pages club de calculer résultats et classement).</p>
+      <button className="btn" disabled={!f.home || !f.away || !f.date} onClick={go}>Publier dans l'application</button>
+      {msg && <p className="small">{msg.text} {msg.clubs && Object.entries(msg.clubs).map(([name, id]) => (
+        <button key={name} className="chip" onClick={() => window.dispatchEvent(new CustomEvent('fi:open-club', { detail: id }))}>Ouvrir {name} dans Club Intelligence</button>))}</p>}
+    </Card>
   )
 }

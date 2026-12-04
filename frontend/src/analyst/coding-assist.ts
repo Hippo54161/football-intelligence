@@ -125,3 +125,33 @@ export function checks(actions: Coded[], roster: Record<Side, RosterPlayer[]>, s
   const seen = new Set<string>()
   return out.filter((i) => (seen.has(i.message) ? false : (seen.add(i.message), true)))
 }
+
+// ------------------------------------------------------------------ open xG (same formula as the server)
+export type XgModel = { coef: number[]; intercept: number; penalty_xg: number; metrics?: Record<string, unknown>; n_shots?: number; n_matches?: number; sources?: string[] }
+
+/** x, y in 0-100, shooting team attacking towards x = 100. */
+export function openXg(m: XgModel, x: number, y: number, header = false, situation?: string | null): number {
+  if (situation === 'penalty') return m.penalty_xg
+  const xm = x * 1.05, ym = y * 0.68
+  const dx = 105 - xm, dy = 34 - ym
+  const dist = Math.max(0.5, Math.hypot(dx, dy))
+  const angle = Math.abs(Math.atan2(34 + 3.66 - ym, dx) - Math.atan2(34 - 3.66 - ym, dx))
+  const f = [dist, angle, Math.log(dist), header ? 1 : 0, situation === 'free_kick' ? 1 : 0, situation === 'corner' ? 1 : 0]
+  const z = m.intercept + m.coef.reduce((a, c, i) => a + c * f[i], 0)
+  return Math.round((1 / (1 + Math.exp(-z))) * 10000) / 10000
+}
+
+export type ShotXg = Coded & { xg: number; minute: number }
+/** Coded shots with their open-model xG, team totals and xG per 15-minute block of match time. */
+export function shotsXg(actions: (Coded & { body_part?: string | null; situation?: string | null })[], m: XgModel, s: Setup) {
+  const shots: ShotXg[] = actions.filter((a) => a.type === 'shot').map((a) => ({ ...a, xg: openXg(m, a.x, a.y, a.body_part === 'head', a.situation), minute: matchMinute(a.t, s).minute }))
+  const sum = (side: Side) => Math.round(shots.filter((x) => x.team === side).reduce((acc, x) => acc + x.xg, 0) * 100) / 100
+  const blocks: { label: string; home: number; away: number }[] = []
+  const last = Math.max(90, ...shots.map((x) => x.minute + 1))
+  for (let lo = 0; lo < last; lo += 15) {
+    const inB = (side: Side) => Math.round(shots.filter((x) => x.team === side && x.minute >= lo && x.minute < lo + 15).reduce((a, x) => a + x.xg, 0) * 100) / 100
+    blocks.push({ label: `${lo}–${lo + 15}'`, home: inB('home'), away: inB('away') })
+  }
+  const big = (side: Side) => shots.filter((x) => x.team === side && x.xg >= 0.3).length
+  return { shots, home: sum('home'), away: sum('away'), bigHome: big('home'), bigAway: big('away'), blocks }
+}

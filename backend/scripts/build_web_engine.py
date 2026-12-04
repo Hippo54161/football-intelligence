@@ -39,7 +39,7 @@ def main() -> None:
         subprocess.run([*pip, "wheel", "-q", "--no-deps", "-w", str(WHEELS), spec], check=True)
     app_dir = ROOT / "backend" / "app"
     with zipfile.ZipFile(OUT / "app.zip", "w", zipfile.ZIP_DEFLATED) as z:
-        for f in sorted(app_dir.rglob("*.py")):
+        for f in sorted([*app_dir.rglob("*.py"), *app_dir.rglob("*.json")]):
             z.write(f, f.relative_to(app_dir.parent).as_posix())
     wheels = sorted(p.name for p in WHEELS.glob("*.whl"))
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")

@@ -34,6 +34,7 @@ export default function ClubPage({ clubId, setClubId, openPlayer }: { clubId: nu
       {!clubId && <Empty>Sélectionnez un club pour lancer l'analyse collective.</Empty>}
       {err && <div className="error">{err}</div>}
       {clubId && !r && !err && <div className="loading">Analyse en cours…</div>}
+      {clubId && <VideoAnalyses clubId={clubId} />}
       {r && <ClubReport r={r} fusion={fusion} openPlayer={openPlayer} clubs={clubs} />}
     </div>
   )
@@ -178,5 +179,52 @@ function Predict({ clubId, clubs }: { clubId: number; clubs: Any[] }) {
         <div className="muted small">{p.method} {p.data_used}. Hypothèses : {p.assumptions.join(' ; ')}. {p.limits}</div>
       </>}
     </div>
+  )
+}
+
+function VideoAnalyses({ clubId }: { clubId: number }) {
+  const [list, setList] = useState<Any[] | null>(null)
+  useEffect(() => { setList(null); api.get(`/clubs/${clubId}/video-analyses`).then(setList).catch(() => setList([])) }, [clubId])
+  if (!list?.length) return null
+  return (
+    <>
+      {list.map((a) => {
+        const rows: [string, string, string][] = [
+          ['Possession estimée (joueur le plus proche du ballon)', a.possession_us != null ? `${a.possession_us} %` : '—', a.possession_them != null ? `${a.possession_them} %` : '—'],
+          ['Joueurs visibles par image (moyenne)', fmt(a.us.visible_per_frame, 1), fmt(a.them.visible_per_frame, 1)],
+          ['Pistes de joueurs (≥ 3 détections)', String(a.us.tracks ?? '—'), String(a.them.tracks ?? '—')],
+          ['Temps de suivi cumulé', `${a.us.player_seconds ?? '—'} s`, `${a.them.player_seconds ?? '—'} s`],
+          ['Durée moyenne d\'une piste', `${fmt(a.us.mean_track_s, 1)} s`, `${fmt(a.them.mean_track_s, 1)} s`],
+          ['Piste la plus longue', `${a.us.longest_track_s ?? '—'} s`, `${a.them.longest_track_s ?? '—'} s`],
+        ]
+        return (
+          <Card key={a.video_id} title={`Analyse vidéo automatique — ${a.venue === 'home' ? 'vs' : '@'} ${a.opponent}, ${a.date}`} span={3}>
+            <p className="small muted">{a.competition} · {a.frames} images analysées ({a.fps}/s) · ballon détecté sur {a.ball_detections} images · source : détection vidéo automatique (vidéo « {a.video} »).</p>
+            <div className="heat-row">
+              <div style={{ overflowX: 'auto' }}>
+                <table className="tbl">
+                  <thead><tr><th>Indicateur (estimation)</th><th><i className="sw" style={{ background: a.us.color }} />Nous</th><th><i className="sw" style={{ background: a.them.color }} />{a.opponent}</th></tr></thead>
+                  <tbody>{rows.map(([l, u, t]) => <tr key={l}><td>{l}</td><td>{u}</td><td>{t}</td></tr>)}</tbody>
+                </table>
+              </div>
+              {!!a.timeline?.length && (
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="tbl">
+                    <thead><tr><th>Tranche (temps vidéo)</th><th>Possession nous / eux</th><th>Joueurs visibles nous / eux</th><th>Ballon vu</th></tr></thead>
+                    <tbody>{a.timeline.map((b: Any) => (
+                      <tr key={b.label}><td>{b.label}</td><td>{b.possession_us != null ? `${b.possession_us} % / ${b.possession_them} %` : '—'}</td>
+                        <td>{fmt(b.visible_us, 1)} / {fmt(b.visible_them, 1)}</td><td>{b.ball} %</td></tr>))}</tbody>
+                  </table>
+                </div>)}
+            </div>
+            <Limits items={[
+              `Possession estimée sur ${a.possession_frames} images où le ballon est détecté près d'un joueur, distances mesurées dans l'image : ordre de grandeur, pas une statistique officielle.`,
+              'Pistes : un joueur peut être découpé en plusieurs pistes (caméra mobile, occlusions) ; elles ne sont pas rattachées à des joueurs nommés.',
+              a.calibrated ? 'Caméra calibrée : positions en mètres disponibles dans la vidéo.' : 'Caméra non calibrée : pas de positions sur le terrain, de distances ni de vitesses.',
+            ]} />
+          </Card>
+        )
+      })}
+    </>
   )
 }

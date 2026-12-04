@@ -96,6 +96,10 @@ export default function App() {
   const go = (t: Tab) => { setTab(t); setOpen(false); window.scrollTo(0, 0) }
   const openPlayer = (id: number) => { setPlayerId(id); go('player') }
   const openClub = (id: number) => { setClubId(id); go('club') }
+  useEffect(() => {
+    const h = (e: Event) => { const id = (e as CustomEvent<number>).detail; setClubId(id); setTab('club'); window.scrollTo(0, 0) }
+    window.addEventListener('fi:open-club', h); return () => window.removeEventListener('fi:open-club', h)
+  }, [])
 
   if (!engine?.ready) return <Boot s={engine ?? { text: 'Démarrage…', progress: 0, ready: false }} />
   return (

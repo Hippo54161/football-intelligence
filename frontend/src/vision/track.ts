@@ -4,7 +4,7 @@
 
 export type Box = { x1: number; y1: number; x2: number; y2: number; score: number; cls: 'person' | 'ball'; color?: [number, number, number] }
 export type Sample = { t: number; box: Box; px?: number; py?: number }
-export type Track = { id: number; samples: Sample[]; team?: number | null; lastSeen: number }
+export type Track = { id: number; samples: Sample[]; team?: number | null; lastSeen: number; pred?: Box; vx?: number; vy?: number }
 
 export const PITCH_L = 105, PITCH_W = 68
 
@@ -117,22 +117,60 @@ export const LANDMARKS: Record<string, [number, number]> = {
 }
 
 // ------------------------------------------------------------------ tracking
-/** Greedy association by IoU (image space), then by pitch distance when calibrated. */
-export function updateTracks(tracks: Track[], dets: Box[], t: number, h: H | null, nextId: { v: number }, maxGap = 2.5): Track[] {
+const cx = (b: Box) => (b.x1 + b.x2) / 2
+const cy = (b: Box) => (b.y1 + b.y2) / 2
+const bh = (b: Box) => Math.max(1, b.y2 - b.y1)
+const colorDist = (a?: number[], b?: number[]) => (a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 40)
+const shift = (b: Box, dx: number, dy: number): Box => ({ ...b, x1: b.x1 + dx, x2: b.x2 + dx, y1: b.y1 + dy, y2: b.y2 + dy })
+const median = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0 }
+
+/** Global camera motion between the previous processed frame and this one: median displacement of
+    detections matched to their nearest similar-looking detection of the previous frame. */
+export function cameraShift(prev: Box[], cur: Box[]): [number, number] {
+  const dx: number[] = [], dy: number[] = []
+  for (const p of prev) {
+    let best: Box | null = null, bd = Infinity
+    for (const c of cur) {
+      const d = Math.hypot(cx(c) - cx(p), cy(c) - cy(p))
+      const sizeOk = bh(c) / bh(p) > 0.6 && bh(c) / bh(p) < 1.6
+      if (sizeOk && colorDist(p.color, c.color) < 60 && d < bd) { bd = d; best = c }
+    }
+    if (best && bd < 6 * bh(p)) { dx.push(cx(best) - cx(p)); dy.push(cy(best) - cy(p)) }
+  }
+  return dx.length >= 3 ? [median(dx), median(dy)] : [0, 0]
+}
+
+/** Association with camera-motion compensation, per-track velocity prediction and appearance
+    (shirt colour, size). Lost tracks are kept `maxGap` seconds so a player can be picked up again. */
+export function updateTracks(tracks: Track[], dets: Box[], t: number, h: H | null, nextId: { v: number }, maxGap = 4): Track[] {
   const people = dets.filter((d) => d.cls === 'person')
+  const lastT = tracks.reduce((m, tr) => Math.max(m, tr.lastSeen), -Infinity)
+  const prevBoxes = tracks.filter((tr) => tr.lastSeen === lastT).map((tr) => tr.samples[tr.samples.length - 1].box)
+  const [sx, sy] = Number.isFinite(lastT) ? cameraShift(prevBoxes, people) : [0, 0]
+  const dtStep = Number.isFinite(lastT) ? Math.max(0.05, t - lastT) : 0
   const alive = tracks.filter((tr) => t - tr.lastSeen <= maxGap)
+  for (const tr of alive) {   // move every prediction with the camera and the player's own (decayed) motion
+    const base = tr.pred ?? tr.samples[tr.samples.length - 1].box
+    tr.pred = shift(base, sx + (tr.vx ?? 0) * dtStep, sy + (tr.vy ?? 0) * dtStep)
+    tr.vx = (tr.vx ?? 0) * 0.8; tr.vy = (tr.vy ?? 0) * 0.8
+  }
   const pairs: { tr: Track; d: Box; s: number }[] = []
   for (const tr of alive) {
     const last = tr.samples[tr.samples.length - 1]
+    const pr = tr.pred as Box
+    const gap = t - tr.lastSeen
     for (const d of people) {
-      let s = iou(last.box, d)
-      if (s < 0.05 && h && last.px != null) {
-        const [px, py] = project(h, (d.x1 + d.x2) / 2, d.y2)
-        const dist = Math.hypot(px - last.px, py - (last.py as number))
-        const reach = 9 * Math.max(0.5, t - last.t)          // < 9 m/s = 32 km/h
-        s = dist < reach ? 0.05 * (1 - dist / reach) : 0
+      const dist = Math.hypot(cx(d) - cx(pr), cy(d) - cy(pr)) / bh(pr)
+      const cd = colorDist(last.box.color, d.color)
+      const ratio = bh(d) / bh(pr)
+      if (dist > 1.2 + 0.8 * gap || cd > 90 || ratio < 0.55 || ratio > 1.8) continue
+      let s = 0.45 * iou(pr, d) + 0.35 * (1 - Math.min(1, dist / (1.2 + 0.8 * gap))) + 0.2 * (1 - cd / 90)
+      if (h && last.px != null) {
+        const [px, py] = project(h, cx(d), d.y2)
+        if (Math.hypot(px - last.px, py - (last.py as number)) > 9 * Math.max(0.5, gap)) continue   // > 32 km/h
       }
-      if (s > 0) pairs.push({ tr, d, s })
+      s -= 0.05 * gap      // prefer recently seen tracks
+      if (s > 0.25) pairs.push({ tr, d, s })
     }
   }
   pairs.sort((a, b) => b.s - a.s)
@@ -140,9 +178,14 @@ export function updateTracks(tracks: Track[], dets: Box[], t: number, h: H | nul
   for (const { tr, d } of pairs) {
     if (usedT.has(tr) || usedD.has(d)) continue
     usedT.add(tr); usedD.add(d)
-    tr.samples.push(sample(d, t, h)); tr.lastSeen = t
+    const last = tr.samples[tr.samples.length - 1].box
+    const dt = Math.max(0.05, t - tr.lastSeen)
+    // own motion = observed displacement minus camera motion
+    tr.vx = 0.5 * (tr.vx ?? 0) + 0.5 * ((cx(d) - cx(last) - sx) / dt)
+    tr.vy = 0.5 * (tr.vy ?? 0) + 0.5 * ((cy(d) - cy(last) - sy) / dt)
+    tr.samples.push(sample(d, t, h)); tr.lastSeen = t; tr.pred = d
   }
-  for (const d of people) if (!usedD.has(d)) tracks.push({ id: nextId.v++, samples: [sample(d, t, h)], lastSeen: t })
+  for (const d of people) if (!usedD.has(d)) tracks.push({ id: nextId.v++, samples: [sample(d, t, h)], lastSeen: t, pred: d })
   return tracks
 }
 
@@ -220,4 +263,57 @@ export function occupancy(samples: Sample[], nx = 12, ny = 8): number[][] {
     if (i >= 0 && i < nx && j >= 0 && j < ny) g[j][i]++
   }
   return g
+}
+
+// ------------------------------------------------------------------ team statistics (estimates, image space)
+export type TeamStat = { tracks: number; player_seconds: number; mean_track_s: number; median_track_s: number; longest_track_s: number; visible_per_frame: number }
+
+export function teamStats(tracks: Track[], frames: number, fps: number, minSamples = 3): { A: TeamStat; B: TeamStat } {
+  const one = (team: number): TeamStat => {
+    const ts = tracks.filter((t) => t.team === team && t.samples.length >= minSamples)
+    const durs = ts.map((t) => t.samples[t.samples.length - 1].t - t.samples[0].t + 1 / fps).sort((a, b) => a - b)
+    const samples = ts.reduce((a, t) => a + t.samples.length, 0)
+    return {
+      tracks: ts.length, player_seconds: Math.round(samples / fps),
+      mean_track_s: durs.length ? Math.round((durs.reduce((a, b) => a + b, 0) / durs.length) * 10) / 10 : 0,
+      median_track_s: durs.length ? Math.round(durs[Math.floor(durs.length / 2)] * 10) / 10 : 0,
+      longest_track_s: durs.length ? Math.round(durs[durs.length - 1]) : 0,
+      visible_per_frame: frames ? Math.round((samples / frames) * 10) / 10 : 0,
+    }
+  }
+  return { A: one(0), B: one(1) }
+}
+
+export type BallSeen = { t: number; x: number; y: number }
+export type Possession = { frames_with_ball: number; A: number; B: number; contested: number; free: number; pctA: number | null; pctB: number | null }
+
+/** Estimated possession: on frames where the ball is detected, the team of the closest player (feet to ball,
+    relative to the player's height) within 1.5 heights; 'contested' when both teams are about as close. */
+export function possession(tracks: Track[], balls: BallSeen[], from = -Infinity, to = Infinity): Possession {
+  const byT = new Map<number, { team: number; box: Box }[]>()
+  for (const tr of tracks) {
+    if (tr.team !== 0 && tr.team !== 1) continue
+    for (const s of tr.samples) {
+      if (s.t < from || s.t >= to) continue
+      const k = Math.round(s.t * 100)
+      byT.set(k, [...(byT.get(k) ?? []), { team: tr.team, box: s.box }])
+    }
+  }
+  let A = 0, B = 0, contested = 0, free = 0, n = 0
+  for (const b of balls) {
+    if (b.t < from || b.t >= to) continue
+    n++
+    const ps = byT.get(Math.round(b.t * 100)) ?? []
+    const best = [Infinity, Infinity]
+    for (const p of ps) {
+      const d = Math.hypot(b.x - cx(p.box), b.y - p.box.y2) / bh(p.box)
+      if (d < best[p.team]) best[p.team] = d
+    }
+    const m = Math.min(best[0], best[1])
+    if (m > 1.5) { free++; continue }
+    if (Math.abs(best[0] - best[1]) < 0.3) { contested++; continue }
+    if (best[0] < best[1]) A++; else B++
+  }
+  const won = A + B
+  return { frames_with_ball: n, A, B, contested, free, pctA: won ? Math.round((A / won) * 100) : null, pctB: won ? Math.round((B / won) * 100) : null }
 }

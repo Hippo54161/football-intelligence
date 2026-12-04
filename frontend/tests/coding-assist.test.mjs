@@ -58,3 +58,18 @@ test('checks: timing vs roster, duplicates, score', () => {
   assert.match(issues, /1 but\(s\) de Bleus pas encore codé/)
   assert.match(issues, /Doublon probable/)
 })
+
+test('open xG: same values as the server model, totals and blocks', async () => {
+  const { openXg, shotsXg } = await import('../src/analyst/coding-assist.ts')
+  const fs = await import('node:fs')
+  const m = JSON.parse(fs.readFileSync(new URL('../../backend/app/analytics/xg_open_model.json', import.meta.url)))
+  assert.ok(openXg(m, 95, 50) > 0.3 && openXg(m, 72, 50) < 0.06)
+  assert.equal(openXg(m, 89.5, 50, false, 'penalty'), m.penalty_xg)
+  const r = shotsXg([
+    { t: 160, team: 'home', player: 'A', type: 'shot', outcome: 'goal', x: 95, y: 50 },
+    { t: 3500, team: 'away', player: 'B', type: 'shot', outcome: 'saved', x: 80, y: 40 },
+  ], m, { kickoff1_s: 100, kickoff2_s: 3000 })
+  assert.equal(r.shots[0].minute, 1); assert.equal(r.shots[1].minute, 53)
+  assert.equal(r.bigHome, 1); assert.equal(r.bigAway, 0)
+  assert.equal(r.blocks[0].home, r.home)
+})
