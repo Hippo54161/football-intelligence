@@ -632,3 +632,7 @@ label.check { display: flex; gap: 8px; align-items: flex-start; flex-direction: 
   .toolbar .exports { margin: 0; }
   select { max-width: 100%; }
 }
+@media (max-width: 700px) {
+  .cmp-head { grid-template-columns: 1fr 1fr; }
+  .cmp-head span:nth-child(2) { display: none; }
+}

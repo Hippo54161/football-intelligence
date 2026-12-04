@@ -16,12 +16,14 @@ export function Segments({ d }: { d: Any }) {
   const rows = d.segments ?? []
   if (!rows.length) return <Empty>Pas d'événements.</Empty>
   const H = d.match.home.name, A = d.match.away.name
+  const narrow = typeof window !== 'undefined' && window.innerWidth < 700   // phones: start minute only
   return (
     <>
       <ResponsiveContainer width="100%" height={210}>
         <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2}>
           <CartesianGrid stroke="var(--grid)" vertical={false} />
-          <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={10} tickLine={false} interval={0} />
+          <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={10} tickLine={false} interval={0}
+            tickFormatter={(l: string, i: number) => (narrow ? `${rows[i]?.from ?? ''}'` : l)} />
           <YAxis stroke="var(--text-muted)" fontSize={11} tickLine={false} width={34} />
           <Tooltip cursor={{ fill: 'var(--hover)' }} contentStyle={TIP}
             formatter={(v: Any, k: Any, it: Any) => [`${fmt(v, 2)} xG (${it.payload[k === 'home_xg' ? 'home_shots' : 'away_shots']} tirs)`, k === 'home_xg' ? H : A]} />
