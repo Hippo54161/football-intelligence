@@ -23,6 +23,7 @@ export default function VisionPage() {
   const [vid, setVid] = useState<number | null>(null)
   const [local, setLocal] = useState<{ id: number; file: File } | null>(null)
   const [err, setErr] = useState('')
+  const [importMsg, setImportMsg] = useState<{ text: string; clubs?: Record<string, number> } | null>(null)
   useEffect(() => { api.get('/videos').then((v: Any[]) => setVideos(v.filter((x) => !x.url && !x.meta?.local_file))) }, [])
   const pickLocal = async (file: File | undefined) => {
     setErr('')
@@ -44,6 +45,12 @@ export default function VisionPage() {
           <label className="btn ghost file-btn">Analyser un fichier de mon ordinateur
             <input type="file" accept="video/*" onChange={(e) => pickLocal(e.target.files?.[0])} /></label>
         </div>
+        <div className="form-row">
+          <label className="btn ghost file-btn">Importer une analyse (.json)
+            <input type="file" accept="application/json,.json" onChange={(e) => importAnalysis(e.target.files?.[0], setImportMsg)} /></label>
+        </div>
+        {importMsg && <p className="small">{importMsg.text} {importMsg.clubs && Object.entries(importMsg.clubs).map(([name, id]) => (
+          <button key={name} className="chip" onClick={() => window.dispatchEvent(new CustomEvent('fi:open-club', { detail: id }))}>Ouvrir {name} dans Club Intelligence</button>))}</p>}
         <p className="small muted">Un fichier de l'ordinateur est lu sur place, sans être copié dans l'application : idéal pour un match entier (plusieurs centaines de Mo). Seuls les résultats sont enregistrés. Les liens YouTube ne peuvent pas être analysés automatiquement (téléchargement interdit) : utilisez l'onglet « Codage vidéo ».</p>
         {err && <div className="error">{err}</div>}
       </Card>
@@ -405,9 +412,39 @@ function PublishMatch({ vid, s }: { vid: number; s: Any }) {
         <input type="number" min={0} placeholder="Buts extérieur (si connu)" value={f.away_score} onChange={set('away_score')} />
       </div>
       <p className="small muted">Le score n'est pas détecté par la vidéo : renseignez-le seulement si vous le connaissez (il permet aux pages club de calculer résultats et classement).</p>
-      <button className="btn" disabled={!f.home || !f.away || !f.date} onClick={go}>Publier dans l'application</button>
+      <div className="actions">
+        <button className="btn" disabled={!f.home || !f.away || !f.date} onClick={go}>Publier dans l'application</button>
+        <button className="btn ghost" onClick={() => exportAnalysis(vid, s)}>Exporter l'analyse (JSON)</button>
+      </div>
       {msg && <p className="small">{msg.text} {msg.clubs && Object.entries(msg.clubs).map(([name, id]) => (
         <button key={name} className="chip" onClick={() => window.dispatchEvent(new CustomEvent('fi:open-club', { detail: id }))}>Ouvrir {name} dans Club Intelligence</button>))}</p>}
     </Card>
   )
+}
+
+/** Analysis exchange file: moves a detection (and its publication) to another browser or device. */
+async function exportAnalysis(vid: number, s: Any) {
+  const v = (await api.get('/videos')).find((x: Any) => x.id === vid)
+  const { published, ...vision } = s
+  const pub = published ? (({ home, away, a_is, date, competition, season, home_score, away_score }) => ({ home, away, a_is, date, competition, season, home_score, away_score }))(published) : null
+  const doc = { format: 'fi-vision-v1', exported_at: new Date().toISOString(), video: { title: v?.title ?? `video_${vid}`, size_bytes: v?.meta?.size_bytes ?? null }, vision, publication: pub }
+  const blob = new Blob([JSON.stringify(doc)], { type: 'application/json' })
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob)
+  a.download = `analyse_${(doc.video.title as string).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}.json`; a.click()
+}
+
+async function importAnalysis(file: File | undefined, setMsg: (m: { text: string; clubs?: Record<string, number> } | null) => void) {
+  setMsg(null)
+  if (!file) return
+  try {
+    const doc = JSON.parse(await file.text())
+    if (doc?.format !== 'fi-vision-v1' || !doc.vision || !doc.video?.title) throw new Error("Ce fichier n'est pas une analyse exportée par Football Intelligence.")
+    const { id } = await api.post('/videos/local', { title: doc.video.title, size_bytes: doc.video.size_bytes })
+    await api.put(`/videos/${id}/vision`, doc.vision)
+    if (doc.publication) {
+      const p = doc.publication
+      const r = await api.post(`/videos/${id}/vision/publish`, p)
+      setMsg({ text: `Analyse importée et publiée : ${p.home} – ${p.away} du ${p.date}.`, clubs: { [p.home]: r.club_ids.home, [p.away]: r.club_ids.away } })
+    } else setMsg({ text: `Analyse importée (${doc.vision.frames} images, ${doc.vision.tracks_total ?? doc.vision.tracks?.length ?? 0} pistes). Publiez-la depuis la vidéo pour l'envoyer dans Club Intelligence.` })
+  } catch (e) { setMsg({ text: String((e as Error).message ?? e) }) }
 }

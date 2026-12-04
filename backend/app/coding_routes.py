@@ -501,7 +501,7 @@ def publish_vision(vid: int, body: VisionPublish, db: Session = Depends(get_db))
     v.match_id = ev.match_id if ev else v.match_id
     v.meta = {**(v.meta or {}), "vision_published": {
         "at": datetime.utcnow().isoformat(), "files": files, "home": body.home, "away": body.away, "date": body.date,
-        "competition": competition, "season": season, "a_is": body.a_is,
+        "competition": competition, "season": season, "a_is": body.a_is, "home_score": body.home_score, "away_score": body.away_score,
         "club_ids": {"home": ids[body.home], "away": ids[body.away]}, "match_id": v.match_id}}
     db.commit()
     return {"published": True, "match_id": v.match_id, "club_ids": v.meta["vision_published"]["club_ids"], "files": files}
