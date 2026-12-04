@@ -266,6 +266,33 @@ def match_center(db: Session, match_id: int) -> dict:
     }
 
 
+def highlights(evs: list[Event], chain_of: dict[int, int | None]) -> list[dict]:
+    """Key moments of one player in one match, in time order (from events only)."""
+    out = []
+    for e in sorted(evs, key=lambda e: (e.period or 1, e.minute or 0, e.second or 0, e.id)):
+        kind = None
+        o = (e.outcome or "").lower()
+        if e.event_type == "shot":
+            kind = ("goal", "But") if o == "goal" else ("big_chance", "Grosse occasion manquée") if (e.xg or 0) >= 0.3 else ("shot", "Tir")
+        elif e.event_type == "pass" and _assist(e):
+            kind = ("assist", "Passe décisive")
+        elif e.event_type == "pass" and _key_pass(e):
+            kind = ("key_pass", "Passe clé")
+        elif e.event_type in ("pass", "carry") and succeeded(e) is not False and e.end_x is not None and in_box(e.end_x, e.end_y) and not in_box(e.x, e.y):
+            kind = ("box_entry", "Entrée dans la surface" + (" (conduite)" if e.event_type == "carry" else " (passe)"))
+        elif e.event_type == "dribble" and succeeded(e):
+            kind = ("dribble", "Dribble réussi")
+        elif e.event_type in ("interception", "recovery") and e.x is not None and e.x >= 60:
+            kind = ("high_regain", "Récupération haute")
+        elif e.event_type == "tackle" and succeeded(e):
+            kind = ("tackle", "Tacle gagné")
+        if kind:
+            out.append({"id": e.id, "kind": kind[0], "label": kind[1], "period": e.period, "minute": e.minute, "second": e.second,
+                        "t": (e.minute or 0) * 60 + (e.second or 0), "x": e.x, "y": e.y, "end_x": e.end_x, "end_y": e.end_y,
+                        "xg": e.xg, "outcome": o or None, "chain": chain_of.get(e.id)})
+    return out
+
+
 def match_player(db: Session, match_id: int, player_id: int) -> dict:
     evs = list(db.scalars(select(Event).where(Event.match_id == match_id, Event.player_id == player_id)))
     names = {p.id: p.name for p in db.scalars(select(Player))}
@@ -273,7 +300,8 @@ def match_player(db: Session, match_id: int, player_id: int) -> dict:
         return {"available": False, "player": names.get(player_id), "reason": "Aucune action localisée pour ce joueur dans ce match."}
     return {"available": True, "player": names.get(player_id), "line": _player_line(evs, train_xt(db)), "heatmaps": heatmaps(evs),
             "passes": pass_map(evs, names), "shots": shot_map(evs), "defensive": defensive_map(evs), "events": len(evs),
-            "points": [{"x": round(e.x, 1), "y": round(e.y, 1), "type": e.event_type, "minute": e.minute} for e in evs if e.x is not None]}
+            "points": [{"x": round(e.x, 1), "y": round(e.y, 1), "type": e.event_type, "minute": e.minute} for e in evs if e.x is not None],
+            "highlights": highlights(evs, {x["id"]: x["chain"] for x in match_events(db, match_id)["events"]})}
 
 
 BALL_EVENTS = {"pass", "carry", "dribble", "shot", "ball_receipt"}

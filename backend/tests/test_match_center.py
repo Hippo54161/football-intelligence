@@ -91,3 +91,14 @@ def test_ratings_momentum_and_extended_stats():
     keys = {s["key"] for s in mc["team_stats"]}
     assert {"box_touches", "shots_in_box_pct", "avg_shot_distance", "long_balls"} <= keys
     assert "Note FI" in mc["rating_formula"]
+
+
+def test_player_highlights():
+    mid = next(x["id"] for x in c.get("/api/match-center/matches").json() if x["home"] == "MC Home")
+    mc = c.get(f"/api/matches/{mid}/center").json()
+    nine = next(p for p in mc["lineups"]["home"] if p["name"] == "MC Nine")
+    ten = next(p for p in mc["lineups"]["home"] if p["name"] == "MC Ten")
+    h9 = c.get(f"/api/matches/{mid}/players/{nine['player_id']}").json()["highlights"]
+    assert [h["kind"] for h in h9] == ["goal"] and h9[0]["chain"] is not None and h9[0]["minute"] == 21
+    h10 = [h["kind"] for h in c.get(f"/api/matches/{mid}/players/{ten['player_id']}").json()["highlights"]]
+    assert "key_pass" in h10

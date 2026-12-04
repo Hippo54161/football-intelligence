@@ -472,3 +472,11 @@ kbd { display: inline-block; margin-left: 6px; padding: 0 5px; font: 600 10.5px/
 .rating-row { display: grid; grid-template-columns: 42px minmax(0, 1.6fr) minmax(0, .8fr) minmax(0, 1.2fr); gap: 8px; align-items: center; }
 .rating-row.sub { opacity: .8; }
 .rating-badge { display: inline-block; text-align: center; color: #fff; font-weight: 800; font-size: 12.5px; border-radius: 6px; padding: 2px 0; font-variant-numeric: tabular-nums; }
+.sb-focus { display: flex; justify-content: center; margin: 0 0 12px; }
+.sb-focus select { max-width: 520px; width: 100%; }
+.hl-list { max-height: 520px; }
+.hl-row { display: grid; grid-template-columns: 24px 52px minmax(0, 1fr); gap: 8px; align-items: center; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+.hl-row:hover { background: var(--hover); }
+.hl-row.on { background: var(--surface-2); outline: 1px solid var(--accent); }
+.hl-row.goal { background: rgba(245, 228, 0, .07); }
+.hl-icon { text-align: center; }
