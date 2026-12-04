@@ -39,8 +39,9 @@ export default function AnalystPage() {
     if (recent?.p1 || recent?.c1) {
       const { p1, p2, c1, c2 } = recent
       return [p1 && `Heatmap de ${p1} sur ses 5 derniers matchs`, p1 && p2 && `Compare ${p1} et ${p2}`, p1 && `Évolution de ${p1}`,
-        p2 && `Zones de pressing de ${p2}`, c1 && `Quels sont les points faibles de ${c1} ?`, c2 && `Schéma tactique de ${c2}`].filter(Boolean) as string[]
+        p2 && `Zones de pressing de ${p2}`, c1 && `Quels sont les points faibles ${/^[aeiouyéèêàâîïôûAEIOUYÉ]/.test(c1) ? 'd’' : 'de '}${c1} ?`, c2 && `Schéma tactique de ${c2}`].filter(Boolean) as string[]
     }
+    if (recent === null) return []   // latest match still loading: no placeholder names
     const p = players[0]?.name, p2 = players[1]?.name, c = clubs[0]?.name
     return [p && `Heatmap de ${p} sur ses 5 derniers matchs`, p && `Zones de pressing de ${p}`, p && p2 && `Compare ${p} et ${p2}`,
       p && `Évolution de ${p}`, c && `Quels sont les points faibles de ${c} ?`, c && `Schéma tactique de ${c}`].filter(Boolean) as string[]

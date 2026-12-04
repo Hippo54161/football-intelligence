@@ -1,5 +1,6 @@
 /* Runs a Plan against the local engine and returns typed blocks. Every number shown comes from an
    engine response; nothing here estimates or invents a value. */
+import { fmtRating } from '../ui'
 import { api, fmt, type Any } from '../api'
 import { WHY, type Plan } from './intents'
 
@@ -109,12 +110,17 @@ export async function execute(plan: Plan, names: Map<number, string>, clubNames:
       const LAB: Record<string, string> = { goals_p90: 'Buts', xg_p90: 'xG', xa_p90: 'xA', key_passes_p90: 'Passes clés',
         progressive_passes_p90: 'Passes progressives', tackles_won_p90: 'Tacles gagnés', interceptions_p90: 'Interceptions' }
       const lab = (k: string) => LAB[k] ?? k.replace('_p90', '').replace(/_/g, ' ')
-      for (const p of c.players) p.name = names.get(p.player_id) ?? p.name   // usual names (Lionel Messi, not the full registered name)
+      // usual names (Lionel Messi, not the full registered name), also inside the warnings
+      for (const p of c.players) {
+        const short = names.get(p.player_id) ?? p.name
+        c.warnings = (c.warnings ?? []).map((w: string) => w.split(p.name).join(short))
+        p.name = short
+      }
       const data = keys.filter((k) => c.players.some((p: Any) => p.per90?.[k] !== null && p.per90?.[k] !== undefined))
         .map((k) => Object.fromEntries([['label', lab(k)], ...c.players.map((p: Any, i: number) => [`p${i}`, p.per90?.[k] ?? null])]))
       const blocks: Block[] = [
         { kind: 'bars', title: 'Comparaison par 90 minutes', data, keys: c.players.slice(0, 3).map((p: Any, i: number) => ({ key: `p${i}`, name: p.name })) },
-        { kind: 'table', title: 'Contexte', columns: ['Joueur', 'Club', 'Poste', 'Minutes', 'Note moy. /10', 'Profil (centile)'], rows: c.players.map((p: Any) => [p.name, p.club ?? '—', p.role_label ?? p.position ?? '—', fmt(p.minutes, 0), fmt(p.rating?.match, 1), fmt(p.rating?.overall, 0)]) },
+        { kind: 'table', title: 'Contexte', columns: ['Joueur', 'Club', 'Poste', 'Minutes', 'Note moy. /10', 'Profil (centile)'], rows: c.players.map((p: Any) => [p.name, p.club ?? '—', p.role_label ?? p.position ?? '—', fmt(p.minutes, 0), fmtRating(p.rating?.match), fmt(p.rating?.overall, 0)]) },
       ]
       const facts = c.players.flatMap((p: Any) => [`${p.name} : ${fmt(p.minutes, 0)} min, ` + keys.map((k) => `${lab(k)} ${fmt(p.per90?.[k], 2)}`).join(', ') + '.'])
       r = { blocks, facts, limits: c.warnings ?? [], sources: ['Statistiques importées'],

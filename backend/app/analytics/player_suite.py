@@ -62,7 +62,7 @@ def compare(db: Session, ids: list[int], season: str | None, min_minutes: float 
     roles = {p["role"] for p in players}
     leagues = {p["league"] for p in players}
     if len(roles) > 1:
-        warnings.append("Rôles différents : les notes sont calculées dans le référentiel de chaque rôle ; comparer les "
+        warnings.append("Postes différents : les profils au poste (centiles) sont calculés dans le référentiel de chaque poste ; comparer les "
                         "compétences communes uniquement.")
     if len(leagues) > 1:
         warnings.append("Championnats différents : les percentiles ne corrigent pas le niveau de compétition.")
