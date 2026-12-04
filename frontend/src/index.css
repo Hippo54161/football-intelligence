@@ -651,3 +651,9 @@ label.check { display: flex; gap: 8px; align-items: flex-start; flex-direction: 
   .section-tabs .eyebrow { display: none; }
 }
 @media (max-width: 900px) { .shell { grid-template-rows: auto 1fr; align-content: start; } }
+/* engine still starting: thin progress strip on top of the page */
+.engine-pill { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; margin: -8px 0 12px; padding: 6px 12px;
+  border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12px; color: var(--text-secondary); overflow: hidden; }
+.engine-pill i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-soft); transition: width .4s ease; }
+.engine-pill span { position: relative; }
+.engine-card .boot-bar { margin-top: 6px; }

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy.stats import poisson
+from .stats_lite import poisson_pmf
 from sqlalchemy.orm import Session
 
 from ..models import Club
@@ -36,7 +36,7 @@ def _strengths(df: pd.DataFrame, use_xg: bool) -> tuple[dict, float, float]:
 
 def _probs(lh: float, la: float) -> tuple[np.ndarray, float, float, float]:
     g = np.arange(MAX_GOALS + 1)
-    m = np.outer(poisson.pmf(g, lh), poisson.pmf(g, la))
+    m = np.outer(poisson_pmf(g, lh), poisson_pmf(g, la))
     m /= m.sum()
     return m, float(np.tril(m, -1).sum()), float(np.trace(m)), float(np.triu(m, 1).sum())
 

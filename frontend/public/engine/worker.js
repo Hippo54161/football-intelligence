@@ -23,21 +23,25 @@ function scheduleSave() {
 
 async function boot() {
   status('Chargement du moteur Python…', 5)
+  // download the app files while Python starts (they do not depend on it)
+  const manifestP = fetch(base + 'manifest.json', { cache: 'no-cache' }).then((r) => r.json())
+  const appZipP = manifestP.then((m) => fetch(base + 'app.zip?b=' + m.build)).then((r) => r.arrayBuffer())
+  const bridgeP = manifestP.then((m) => fetch(base + 'bridge.py?b=' + m.build)).then((r) => r.text())
   py = await loadPyodide({ indexURL: PYODIDE })
-  status('Chargement des bibliothèques scientifiques (≈ 45 Mo la première fois, ensuite en cache)…', 25)
-  await py.loadPackage(['numpy', 'pandas', 'scipy', 'sqlite3', 'sqlalchemy', 'pydantic', 'micropip', 'anyio', 'sniffio', 'pillow', 'typing-extensions'])
+  status('Chargement des bibliothèques scientifiques (≈ 30 Mo la première fois, ensuite en cache)…', 25)
+  await py.loadPackage(['numpy', 'pandas', 'sqlite3', 'sqlalchemy', 'pydantic', 'micropip', 'anyio', 'sniffio', 'pillow', 'typing-extensions'])
   status('Installation des modules d\'analyse…', 70)
-  const manifest = await (await fetch(base + 'manifest.json', { cache: 'no-cache' })).json()
+  const manifest = await manifestP
   const micropip = py.pyimport('micropip')
   await micropip.install(manifest.wheels.map((w) => base + 'wheels/' + w), { deps: false })
-  const appZip = await (await fetch(base + 'app.zip?b=' + manifest.build)).arrayBuffer()
+  const appZip = await appZipP
   py.FS.mkdirTree('/engine')
   py.unpackArchive(appZip, 'zip', { extractDir: '/engine' })
   status('Ouverture de vos données…', 85)
   py.FS.mkdirTree('/data')
   py.FS.mount(py.FS.filesystems.IDBFS, {}, '/data')
   await syncfs(true)
-  const src = await (await fetch(base + 'bridge.py?b=' + manifest.build)).text()
+  const src = await bridgeP
   py.FS.writeFile('/engine/fi_bridge.py', src)
   py.runPython('import sys; sys.path.insert(0, "/engine")')
   bridge = py.pyimport('fi_bridge')

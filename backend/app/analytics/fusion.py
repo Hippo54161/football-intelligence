@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy import stats as sps
+from . import stats_lite as sps
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 

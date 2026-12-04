@@ -58,6 +58,16 @@ function Storage() {
   )
 }
 
+function EngineProgress({ s }: { s: EngineStatus | null }) {
+  return (
+    <div className="side-card engine-card">
+      <b>Moteur d'analyse</b>
+      <span>{s?.text ?? 'Démarrage…'}</span>
+      <div className="boot-bar"><i style={{ width: `${Math.max(4, s?.progress ?? 0)}%` }} /></div>
+    </div>
+  )
+}
+
 function Boot({ s }: { s: EngineStatus }) {
   return (
     <div className="boot">
@@ -103,7 +113,8 @@ export default function App() {
     window.addEventListener('fi:open-club', h); return () => window.removeEventListener('fi:open-club', h)
   }, [])
 
-  if (!engine?.ready) return <Boot s={engine ?? { text: 'Démarrage…', progress: 0, ready: false }} />
+  // The interface shows at once; pages fill in when the engine answers (their requests wait for it).
+  if (engine?.fatal) return <Boot s={engine} />
   return (
     <div className={`app shell ${open ? 'menu-open' : ''}`}>
       <header className="mobilebar">
@@ -123,11 +134,13 @@ export default function App() {
           })}
         </nav>
         <div className="side-foot">
+          {!engine?.ready && <EngineProgress s={engine} />}
           <Storage />
         </div>
       </aside>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <main>
+        {!engine?.ready && <div className="engine-pill" role="status"><i style={{ width: `${Math.max(6, engine?.progress ?? 0)}%` }} /><span>Démarrage du moteur d'analyse… {engine?.progress ?? 0} %</span></div>}
         {sectionOf(tab).pages.length > 1 && (
           <nav className="section-tabs" aria-label={sectionOf(tab).label}>
             <span className="eyebrow">{sectionOf(tab).label}</span>

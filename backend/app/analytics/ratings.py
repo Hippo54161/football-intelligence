@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from scipy import stats as sps
+from . import stats_lite as sps
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -281,7 +281,7 @@ def progression(db: Session, pid: int, season: str | None, role: str) -> dict:
             continue
         sd = float(np.sqrt((x.var(ddof=1) + y.var(ddof=1)) / 2)) or 1e-9
         d = (y.mean() - x.mean()) / sd
-        p = float(sps.ttest_ind(y, x, equal_var=False).pvalue)
+        p = float(sps.ttest_ind_welch(y, x).pvalue)
         details.append({"metric": metric_label(k), "before_p90": _num(x.mean()), "after_p90": _num(y.mean()),
                         "effect_size_d": round(float(d), 2), "p_value": round(p, 3), "significant": p < 0.05})
     if not details:
@@ -318,7 +318,7 @@ def compare_periods(db: Session, pid: int, a: tuple[str, str], b: tuple[str, str
         rb = pb[k].sum(min_count=1) / mb * 90 if mb else np.nan
         xa_ = (pa[k] / pa["minutes"] * 90)[pa["minutes"] >= 45].dropna()
         xb_ = (pb[k] / pb["minutes"] * 90)[pb["minutes"] >= 45].dropna()
-        p = float(sps.ttest_ind(xb_, xa_, equal_var=False).pvalue) if len(xa_) >= 3 and len(xb_) >= 3 and (xa_.std() + xb_.std()) > 0 else None
+        p = float(sps.ttest_ind_welch(xb_, xa_).pvalue) if len(xa_) >= 3 and len(xb_) >= 3 and (xa_.std() + xb_.std()) > 0 else None
         rows.append({"key": k, "label": metric_label(k), "a_p90": _num(ra), "b_p90": _num(rb),
                      "change_pct": _num((rb - ra) / ra * 100) if ra and not np.isnan(ra) and ra != 0 else None,
                      "p_value": None if p is None or np.isnan(p) else round(p, 3),
