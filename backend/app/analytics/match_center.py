@@ -161,6 +161,7 @@ def match_center(db: Session, match_id: int) -> dict:
         "networks": {side: _network(ev[side], names, starters[side]) for side in ev},
         "defence": defence,
         "heat": {side: grid([(e.x, e.y) for e in ev[side] if e.x is not None]) for side in ev},
+        "points": {side: [[round(e.x, 1), round(e.y, 1)] for e in ev[side] if e.x is not None] for side in ev},
         "notes": [n for n in [
             None if events else "Aucun événement localisé pour ce match : seules les statistiques d'équipe importées sont disponibles.",
             *[f"Aucun événement importé pour {cname.get(m.home_club_id if side == 'home' else m.away_club_id)} : ses indicateurs sont inconnus (—), "
@@ -177,4 +178,50 @@ def match_player(db: Session, match_id: int, player_id: int) -> dict:
     if not evs:
         return {"available": False, "player": names.get(player_id), "reason": "Aucune action localisée pour ce joueur dans ce match."}
     return {"available": True, "player": names.get(player_id), "line": _player_line(evs), "heatmaps": heatmaps(evs),
-            "passes": pass_map(evs, names), "shots": shot_map(evs), "defensive": defensive_map(evs), "events": len(evs)}
+            "passes": pass_map(evs, names), "shots": shot_map(evs), "defensive": defensive_map(evs), "events": len(evs),
+            "points": [{"x": round(e.x, 1), "y": round(e.y, 1), "type": e.event_type, "minute": e.minute} for e in evs if e.x is not None]}
+
+
+BALL_EVENTS = {"pass", "carry", "dribble", "shot", "ball_receipt"}
+WIN_BALL = {"interception", "recovery"}
+
+
+def match_events(db: Session, match_id: int) -> dict:
+    """Every located event of the match in time order, grouped into attacking sequences.
+
+    A sequence belongs to one team and ends when the other team plays the ball (on-ball action, interception,
+    recovery or won tackle) or after more than 20 s without an event of the team in possession. This is a
+    reconstruction from events (providers' own possession ids are not stored): edge cases can be split differently."""
+    m = db.get(Match, match_id)
+    if not m:
+        raise ValueError("Match inconnu")
+    side_of = {m.home_club_id: "home", m.away_club_id: "away"}
+    names = {p.id: p.name for p in db.scalars(select(Player))}
+    evs = [e for e in db.scalars(select(Event).where(Event.match_id == match_id)) if e.club_id in side_of]
+    evs.sort(key=lambda e: (e.period or 1, e.minute or 0, e.second or 0, e.id))
+    out, chains = [], []
+    cur: dict | None = None
+    last_t = None
+    for e in evs:
+        team = side_of[e.club_id]
+        t = (e.minute or 0) * 60 + (e.second or 0)
+        takes_ball = e.event_type in BALL_EVENTS or e.event_type in WIN_BALL or (e.event_type == "tackle" and succeeded(e))
+        if takes_ball and (cur is None or cur["team"] != team or (last_t is not None and t - last_t > 20) or cur["period"] != e.period):
+            cur = {"id": len(chains) + 1, "team": team, "period": e.period, "start": t, "end": t, "events": 0, "passes": 0,
+                   "shot": False, "goal": False, "xg": 0.0, "start_x": e.x}
+            chains.append(cur)
+        if cur is not None and cur["team"] == team and takes_ball:
+            cur["end"], last_t = t, t
+            cur["events"] += 1
+            cur["passes"] += e.event_type == "pass"
+            if e.event_type == "shot":
+                cur["shot"] = True
+                cur["xg"] = round(cur["xg"] + (e.xg or 0), 3)
+                cur["goal"] = cur["goal"] or (e.outcome or "").lower() == "goal"
+        out.append({"id": e.id, "t": t, "period": e.period, "minute": e.minute, "second": e.second, "team": team,
+                    "player": names.get(e.player_id), "player_id": e.player_id, "type": e.event_type, "outcome": (e.outcome or "").lower() or None,
+                    "ok": succeeded(e), "x": e.x, "y": e.y, "end_x": e.end_x, "end_y": e.end_y, "xg": e.xg,
+                    "key": _key_pass(e), "chain": cur["id"] if cur is not None and cur["team"] == team and takes_ball else None})
+    return {"events": out, "chains": chains,
+            "method": "Séquences reconstruites à partir des événements : une séquence s'arrête quand l'adversaire joue le ballon "
+                      "(action avec ballon, interception, récupération, tacle gagné) ou après 20 s sans action de l'équipe en possession."}

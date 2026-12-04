@@ -3,11 +3,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CartesianGrid, Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, fmt, type Any } from '../api'
-import { DefensiveMapView, HeatLayer, mx, my, PassMapView, Pitch, ShotMapView } from '../pitch'
+import { DefensiveMapView, mx, my, PassMapView, ShotMapView } from '../pitch'
+import { DensityLayer, RealPitch as Pitch } from '../viz/RealPitch'
+import { zones } from '../viz/density'
+import EventExplorer from './match/EventExplorer'
 import { Card, Empty, Limits } from '../ui'
 
 type Side = 'home' | 'away'
-type Tab = 'overview' | 'shots' | 'players' | 'networks' | 'defence'
+type Tab = 'overview' | 'explorer' | 'shots' | 'players' | 'networks' | 'defence'
 const TEAM_COLOR: Record<Side, string> = { home: 'var(--cat-1)', away: 'var(--cat-2)' }
 const OUTCOME: Record<string, string> = { goal: 'But', saved: 'Arrêté', off_target: 'Non cadré', blocked: 'Contré' }
 const DEF_LABEL: Record<string, string> = { tackle: 'Tacle', interception: 'Interception', recovery: 'Récupération', clearance: 'Dégagement',
@@ -47,7 +50,7 @@ function MatchView({ mid }: { mid: number }) {
   if (!d) return <Card span={3}><div className="loading">Chargement du match…</div></Card>
   const m = d.match
   const xg = (side: Side) => d.team_stats.find((s: Any) => s.key === 'xg')?.[side]
-  const TABS: [Tab, string][] = [['overview', 'Vue d\'ensemble'], ['shots', 'Tirs & xG'], ['players', 'Joueurs'], ['networks', 'Réseaux de passes'], ['defence', 'Défense & pressing']]
+  const TABS: [Tab, string][] = [['overview', 'Vue d\'ensemble'], ['explorer', 'Explorateur d\'actions'], ['shots', 'Tirs & xG'], ['players', 'Joueurs'], ['networks', 'Réseaux de passes'], ['defence', 'Défense & pressing']]
   return (
     <>
       <section className="card scoreboard" style={{ gridColumn: 'span 12' }}>
@@ -63,6 +66,7 @@ function MatchView({ mid }: { mid: number }) {
       </section>
       {!d.available && <Card span={3}><Empty>Aucun événement localisé pour ce match.</Empty></Card>}
       {d.available && tab === 'overview' && <Overview d={d} />}
+      {d.available && tab === 'explorer' && <EventExplorer mid={mid} home={m.home.name} away={m.away.name} />}
       {d.available && tab === 'shots' && <Shots d={d} />}
       {d.available && tab === 'players' && <Players d={d} mid={mid} />}
       {d.available && tab === 'networks' && <Networks d={d} />}
@@ -96,8 +100,8 @@ function Overview({ d }: { d: Any }) {
       <Card title="Courbe xG cumulée"><XgFlow d={d} /></Card>
       {(['home', 'away'] as Side[]).map((side) => (
         <Card key={side} title={`${d.match[side].name} : zones d'activité`} span={side === 'home' ? 2 : 1}>
-          <Pitch title={`Zones d'activité ${d.match[side].name}`} onExport><HeatLayer grid={d.heat[side]} title={(v) => `${v} action(s)`} /></Pitch>
-          <p className="small muted">Toutes les actions localisées de l'équipe, attaque vers la droite.</p>
+          <Pitch title={`Zones d'activité ${d.match[side].name}`}><DensityLayer points={d.points?.[side] ?? []} /></Pitch>
+          <ZoneShares points={d.points?.[side] ?? []} />
         </Card>))}
     </>
   )
@@ -146,7 +150,7 @@ function Shots({ d }: { d: Any }) {
   return (
     <>
       <Card title="Carte des tirs des deux équipes" span={2}>
-        <Pitch title="Carte des tirs" onExport>
+        <Pitch title="Carte des tirs">
           {list.map((s: Any, i: number) => {
             const p = pos(s), r = 0.9 + 4.5 * Math.sqrt(s.xg ?? 0.05)
             return (
@@ -238,7 +242,8 @@ function PlayerPanel({ mid, pid }: { mid: number; pid: number }) {
       </Card>
       <Card title="Heatmap">
         <div className="chips">{layers.filter(([, v]) => v.n > 0).map(([k, v]) => <button key={k} className={`chip ${layer === k ? 'on' : ''}`} onClick={() => setLayer(k)}>{v.label} ({v.n})</button>)}</div>
-        <Pitch title={`Heatmap ${p.player}`} onExport><HeatLayer grid={p.heatmaps.layers[layer]?.grid ?? []} title={(v) => `${v} action(s)`} /></Pitch>
+        <Pitch title={`Heatmap ${p.player}`}><DensityLayer points={(p.points ?? []).filter((q: Any) => LAYER_TYPES[layer]?.(q.type) ?? true).map((q: Any) => [q.x, q.y])} sigma={4} /></Pitch>
+        <ZoneShares points={(p.points ?? []).filter((q: Any) => LAYER_TYPES[layer]?.(q.type) ?? true).map((q: Any) => [q.x, q.y])} />
       </Card>
       <Card title="Passes (filtre « Ratées » pour les passes manquées)" span={2}>{p.passes.passes.length ? <PassMapView data={p.passes} /> : <Empty>Aucune passe.</Empty>}</Card>
       <Card title="Tirs">{p.shots.shots.length ? <ShotMapView data={p.shots} /> : <Empty>Aucun tir.</Empty>}</Card>
@@ -258,7 +263,7 @@ function Networks({ d }: { d: Any }) {
         return (
           <Card key={side} title={`${d.match[side].name} : réseau de passes`} span={side === 'home' ? 2 : 1}>
             {!net.nodes.length ? <Empty>Pas assez de passes réussies entre titulaires.</Empty> : (
-              <Pitch title={`Réseau de passes ${d.match[side].name}`} onExport>
+              <Pitch title={`Réseau de passes ${d.match[side].name}`}>
                 {net.edges.map((e: Any, i: number) => pos[e.from] && pos[e.to] && (
                   <line key={i} x1={mx(pos[e.from].x)} y1={my(pos[e.from].y)} x2={mx(pos[e.to].x)} y2={my(pos[e.to].y)}
                     stroke={TEAM_COLOR[side]} strokeOpacity={0.25 + 0.6 * (e.count / maxE)} strokeWidth={0.25 + 1.6 * (e.count / maxE)} strokeLinecap="round">
@@ -293,7 +298,7 @@ function Defence({ d }: { d: Any }) {
         const high = acts.filter((a: Any) => a.x >= 60).length
         return (
           <Card key={side} title={`${d.match[side].name} : actions défensives (${acts.length})`} span={side === 'home' ? 2 : 1}>
-            <Pitch title={`Défense ${d.match[side].name}`} onExport>
+            <Pitch title={`Défense ${d.match[side].name}`}>
               {acts.map((a: Any, i: number) => (
                 <circle key={i} cx={mx(a.x)} cy={my(a.y)} r={0.9} fill={DEF_COLOR[a.type] ?? '#888'} fillOpacity={a.won === false ? 0.35 : 0.85}>
                   <title>{`${a.minute}' ${a.player ?? ''} — ${DEF_LABEL[a.type] ?? a.type}`}</title></circle>))}
@@ -302,5 +307,24 @@ function Defence({ d }: { d: Any }) {
           </Card>)
       })}
     </>
+  )
+}
+
+const DEF_TYPES = new Set(['tackle', 'interception', 'recovery', 'clearance', 'pressure', 'block', 'duel', 'aerial', 'error'])
+const ON_BALL = new Set(['pass', 'carry', 'dribble', 'shot', 'dispossessed', 'miscontrol'])
+const LAYER_TYPES: Record<string, (t: string) => boolean> = {
+  activity: () => true, receptions: (t) => t === 'ball_receipt', passes: (t) => t === 'pass', defensive: (t) => DEF_TYPES.has(t),
+  offensive: (t) => ON_BALL.has(t), pressing: (t) => t === 'pressure', recoveries: (t) => t === 'recovery' || t === 'interception' || t === 'tackle',
+}
+
+function ZoneShares({ points }: { points: [number, number][] }) {
+  if (!points.length) return null
+  const z = zones(points)
+  return (
+    <div className="zone-shares small">
+      <span>Tiers défensif / médian / offensif : <b>{z.thirds[0]} %</b> · <b>{z.thirds[1]} %</b> · <b>{z.thirds[2]} %</b></span>
+      <span>Couloir gauche / axe / droit : <b>{z.lanes[0]} %</b> · <b>{z.lanes[1]} %</b> · <b>{z.lanes[2]} %</b></span>
+      <span className="muted">{points.length} actions localisées · attaque vers la droite · densité lissée (noyau gaussien ≈ 4,5 m)</span>
+    </div>
   )
 }

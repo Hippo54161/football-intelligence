@@ -59,3 +59,18 @@ def test_team_without_events_is_unknown_not_zero():
     rows = {r["key"]: r for r in _team_rows({"home": [], "away": []}, {"home": {"possession": 40}}, {"home": 1, "away": 2})}
     assert rows["goals"]["home"] == 1 and rows["possession"]["home"] == 40
     assert "shots" not in rows and "passes" not in rows      # both unknown: the line is not shown at all
+
+
+def test_match_events_and_sequences():
+    mid = next(x["id"] for x in c.get("/api/match-center/matches").json() if x["home"] == "MC Home")
+    r = c.get(f"/api/matches/{mid}/events").json()
+    evs = r["events"]
+    assert [e["t"] for e in evs] == sorted(e["t"] for e in evs)
+    shot = next(e for e in evs if e["type"] == "shot" and e["team"] == "home")
+    chain = next(ch for ch in r["chains"] if ch["id"] == shot["chain"])
+    assert chain["team"] == "home" and chain["shot"] and chain["goal"] and chain["xg"] == 0.45
+    assert all(e["team"] == "home" for e in evs if e["chain"] == chain["id"])
+    away_int = next(e for e in evs if e["type"] == "interception")
+    assert away_int["chain"] != evs[0]["chain"] or away_int["team"] == evs[0]["team"]
+    center = c.get(f"/api/matches/{mid}/center").json()
+    assert len(center["points"]["home"]) >= 6

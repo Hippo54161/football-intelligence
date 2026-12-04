@@ -518,3 +518,12 @@ def match_center_view(mid: int, db: Session = Depends(get_db)):
 def match_center_player(mid: int, pid: int, db: Session = Depends(get_db)):
     from .analytics.match_center import match_player
     return _ok(match_player(db, mid, pid))
+
+
+@router.get("/matches/{mid}/events")
+def match_center_events(mid: int, db: Session = Depends(get_db)):
+    from .analytics.match_center import match_events
+    try:
+        return _ok(match_events(db, mid))
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from e
