@@ -581,3 +581,49 @@ label.check { display: flex; gap: 8px; align-items: flex-start; flex-direction: 
 .ph-credit { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
 .ph-credit a { color: var(--text-muted); text-decoration: underline dotted; }
 .player-head img.avatar { object-fit: cover; object-position: 50% 20%; }
+
+/* ======================================================================
+   MOBILE (≤ 700 px) — nothing wider than the screen
+   ====================================================================== */
+.card { overflow-wrap: anywhere; }
+.sb-team, .sb-row > * { min-width: 0; }
+@media (max-width: 700px) {
+  main { padding: 12px 12px 48px; }
+  .card, .tile { padding: 14px; border-radius: 16px; }
+  .grid, .bento { gap: 10px; }
+  .mc-picker { gap: 6px; }
+  .mc-picker select { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+  .scoreboard { padding: 14px 12px; }
+  .sb-row { gap: 8px; margin: 8px 0 10px; }
+  .sb-team { font-size: 15px; gap: 6px; line-height: 1.2; }
+  .sb-dot { width: 9px; height: 9px; }
+  .sb-score { font-size: 34px; }
+  .sb-score span { margin: 0 2px; }
+  .sb-xg { font-size: 11px; }
+  .sb-goals { gap: 10px; font-size: 11px; margin-bottom: 10px; }
+  .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi-h2h { padding: 8px 10px; }
+  .kpi-h2h .k-v { font-size: 16px; }
+  .sb-controls { flex-direction: column; align-items: stretch; }
+  .sb-focus select { min-width: 0; width: 100%; }
+  .subtabs { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .subtabs::-webkit-scrollbar { display: none; }
+  .subtabs button { flex: none; padding: 8px 12px; }
+  .seg-share { gap: 3px; margin-left: 0; margin-right: 0; }
+  .seg-share .small { white-space: normal; text-align: center; font-size: 9px; line-height: 1.2; }
+  .cmp-row, .cmp-head { grid-template-columns: 46px minmax(0, 1fr) 46px; gap: 6px; }
+  .cmp-label { font-size: 11px; }
+  .card-h { flex-wrap: wrap; }
+  .card-sub { margin-left: 0; }
+  .detail-groups { grid-template-columns: 1fr; }
+  .stats { gap: 8px; }
+  .stat { flex: 1 1 calc(50% - 8px); padding: 8px 10px; }
+  .stat-v { font-size: 16px !important; }
+  .player-head { flex-wrap: wrap; gap: 12px; }
+  .player-head h1 { font-size: 22px; }
+  .ph-rating { width: 100%; justify-content: flex-start; }
+  /* wide tables keep scrolling inside their card, with the player's name pinned on the left */
+  .tbl.lineup th:first-child, .tbl.lineup td:first-child { position: sticky; left: 0; background: var(--surface-1); z-index: 1; }
+  .legend-row { gap: 6px 12px; }
+  .goalmouth { border-radius: 8px; }
+}
