@@ -8,7 +8,7 @@ import { DensityLayer, RealPitch as Pitch } from '../viz/RealPitch'
 import { zones } from '../viz/density'
 import EventExplorer from './match/EventExplorer'
 import { GoalMouth, PlayerDetail, Segments, ShotDetail } from './match/Advanced'
-import { Avatar, Card, Empty, Limits, rateColor } from '../ui'
+import { Avatar, Card, Empty, Limits, fmtRating, rateColor } from '../ui'
 import { ensurePhotos } from '../photos'
 
 type Side = 'home' | 'away'
@@ -85,7 +85,7 @@ function MatchView({ mid }: { mid: number }) {
             <option value="">Focus joueur : un seul joueur…</option>
             {(['home', 'away'] as Side[]).map((side) => (
               <optgroup key={side} label={m[side].name}>
-                {d.lineups[side].map((p: Any) => <option key={p.player_id} value={`${side}:${p.player_id}`}>{p.shirt != null ? `${p.shirt} · ` : ''}{p.name}{p.rating != null ? ` (${fmt(p.rating, 1)})` : ''}</option>)}
+                {d.lineups[side].map((p: Any) => <option key={p.player_id} value={`${side}:${p.player_id}`}>{p.shirt != null ? `${p.shirt} · ` : ''}{p.name}{p.rating != null ? ` (${fmtRating(p.rating)})` : ''}</option>)}
               </optgroup>))}
           </select>
         </div>
@@ -206,7 +206,7 @@ function Shots({ d }: { d: Any }) {
 }
 
 const COLS: [string, string, (p: Any) => string][] = [
-  ['rating', 'Note', (p) => (p.rating != null ? fmt(p.rating, 1) : '—')],
+  ['rating', 'Note', (p) => (p.rating != null ? fmtRating(p.rating) : '—')],
   ['min', 'Min', (p) => String(p.minutes ?? '—')],
   ['passes', 'Passes', (p) => `${p.passes_ok}/${p.passes}`],
   ['pass_pct', '%', (p) => (p.pass_pct != null ? `${p.pass_pct}` : '—')],
@@ -264,7 +264,7 @@ function PlayerPanel({ mid, pid, side, d }: { mid: number; pid: number; side: Si
   return (
     <>
       <Card title={`${p.player} : fiche du match`} span={3}
-        right={<span className="small pl-cell">{(() => { const me = d.lineups[side].find((x: Any) => x.player_id === pid); return me ? <><Avatar name={me.name} url={me.photo_url} credit={me.photo_credit} size={40} /><span className="rating-badge" style={{ background: rateColor(me.rating), padding: '2px 8px' }}>{me.rating != null ? fmt(me.rating, 1) : '–'}</span> {me.position ?? ''} · {me.minutes ?? '?'}' · {d.match[side].name}</> : null })()}</span>}>
+        right={<span className="small pl-cell">{(() => { const me = d.lineups[side].find((x: Any) => x.player_id === pid); return me ? <><Avatar name={me.name} url={me.photo_url} credit={me.photo_credit} size={40} /><span className="rating-badge" style={{ background: rateColor(me.rating), padding: '2px 8px' }}>{me.rating != null ? fmtRating(me.rating) : '–'}</span> {me.position ?? ''} · {me.minutes ?? '?'}' · {d.match[side].name}</> : null })()}</span>}>
         <div className="stats">{tiles.map(([k, v]) => <div key={k} className="stat"><div className="stat-l">{k}</div><div className="stat-v" style={{ fontSize: 18 }}>{v}</div></div>)}</div>
       </Card>
       <Highlights mid={mid} items={p.highlights ?? []} color={TEAM_COLOR[side]} />
@@ -418,14 +418,14 @@ function Lineups({ d }: { d: Any }) {
                   <text x={x} y={y + 0.8} className="lu-num">{p.shirt ?? ''}</text>
                 </>}
                 <rect x={x + 1.4} y={y - 3.6} width={4.4} height={2.3} rx={0.6} fill={rateColor(p.rating)} />
-                <text x={x + 3.6} y={y - 1.95} className="lu-rate">{p.rating != null ? fmt(p.rating, 1) : '–'}</text>
+                <text x={x + 3.6} y={y - 1.95} className="lu-rate">{p.rating != null ? fmtRating(p.rating) : '–'}</text>
                 <text x={x} y={y + 4.6} className="lu-name">{last(p.name)}{motm && motm.player_id === p.player_id ? ' ★' : ''}</text>
               </g>)
           }))}
         </Pitch>
         <div className="legend-row small">
           <span><i className="sw" style={{ background: TEAM_COLOR.home }} />{d.match.home.name}</span><span><i className="sw" style={{ background: TEAM_COLOR.away }} />{d.match.away.name}</span>
-          {motm && <span>★ Homme du match (meilleure note) : <b>{motm.name}</b> ({fmt(motm.rating, 1)})</span>}
+          {motm && <span>★ Homme du match (meilleure note) : <b>{motm.name}</b> ({fmtRating(motm.rating)})</span>}
           <span className="muted">position = moyenne des passes données et reçues · photos : Wikimedia Commons (crédits au survol)</span>
         </div>
       </Card>
@@ -434,7 +434,7 @@ function Lineups({ d }: { d: Any }) {
           <div className="rating-list">
             {d.lineups[side].map((p: Any) => (
               <div key={p.player_id} className={`rating-row${p.starter ? '' : ' sub'}`}>
-                <span className="rating-badge" style={{ background: rateColor(p.rating) }}>{p.rating != null ? fmt(p.rating, 1) : '–'}</span>
+                <span className="rating-badge" style={{ background: rateColor(p.rating) }}>{p.rating != null ? fmtRating(p.rating) : '–'}</span>
                 <span className="small">{p.shirt != null ? `${p.shirt} · ` : ''}<b>{p.name}</b>{p.starter ? '' : ' (entré)'}</span>
                 <span className="small muted">{p.position ?? ''} · {p.minutes ?? '?'}'</span>
                 <span className="small muted">{p.goals ? `${p.goals} but(s) ` : ''}{p.assists ? `${p.assists} passe(s) déc. ` : ''}{p.xt != null ? `xT ${fmt(p.xt, 2)}` : ''}</span>

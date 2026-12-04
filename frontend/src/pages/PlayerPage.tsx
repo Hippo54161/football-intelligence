@@ -8,7 +8,7 @@ import { friendlyError, hasKey } from '../ai/claude'
 import { writeReport } from '../ai/report'
 import { saveBlob } from '../engine'
 import { Pizza } from '../viz/Pizza'
-import { Card, Claims, Confidence, Empty, Exports, Limits, MetricTable, PercentileBar, rateColor } from '../ui'
+import { Card, Claims, Confidence, Empty, Exports, Limits, MetricTable, PercentileBar, fmtRating, rateColor } from '../ui'
 import CompareTab from './player/Compare'
 import { GpsTracking, PhysicalPerformance } from './player/Physical'
 import Tactical, { Advanced, CLASS_LABEL, type MapFilters, useMaps } from './player/Tactical'
@@ -99,7 +99,7 @@ function Header({ r, rt, openClub }: { r: Any; rt: Any; openClub: (id: number) =
           {id.club && <> · <button className="link" onClick={() => openClub(id.club_id)}>{id.club}</button></>} · {id.competition ?? id.league ?? ''} · saison {r.season}</div>
       </div>
       <div className="ph-rating" title={mr?.method ?? undefined}>
-        <div className="ring" style={{ borderColor: rateColor(mr?.rating), color: mr?.rating != null ? rateColor(mr.rating) : undefined }}><b>{mr?.rating != null ? fmt(mr.rating, 1) : '—'}</b><span>/10</span></div>
+        <div className="ring" style={{ borderColor: rateColor(mr?.rating), color: mr?.rating != null ? rateColor(mr.rating) : undefined }}><b>{fmtRating(mr?.rating)}</b><span>/10</span></div>
         <div className="small muted">{mr?.rating != null
           ? <>Note moyenne · {mr.rated_matches} match{mr.rated_matches > 1 ? 's' : ''} noté{mr.rated_matches > 1 ? 's' : ''}{mr.rated_matches < 5 ? ' (petit échantillon)' : ''}</>
           : (mr?.reason ?? 'Note non disponible')}
@@ -124,7 +124,7 @@ function Overview({ r, rt, openClip }: { r: Any; rt: Any; openClip: (k: string) 
       <Card span={3}>
         <div className="kpis">
           {rt?.match_rating?.rating != null
-            ? tile('Note moyenne /10', rt.match_rating.rating, `${rt.match_rating.rated_matches} matchs notés · meilleur : ${fmt(rt.match_rating.best?.rating, 1)} vs ${rt.match_rating.best?.opponent ?? '?'}`)
+            ? tile('Note moyenne /10', fmtRating(rt.match_rating.rating), `${rt.match_rating.rated_matches} matchs notés · meilleur : ${fmtRating(rt.match_rating.best?.rating)} vs ${rt.match_rating.best?.opponent ?? '?'}`)
             : tile('Buts + passes décisives', (t.goals ?? 0) + (t.assists ?? 0), t.xg != null || t.xa != null ? `xG + xA ${fmt((t.xg ?? 0) + (t.xa ?? 0))} · ${fmt(id.minutes)} min` : null)}
           {tile('Matchs', id.appearances, `${fmt(id.starts)} titularisations`)}
           {tile('Minutes', id.minutes, id.sub_appearances != null ? `${id.sub_appearances} entrées en jeu` : null)}

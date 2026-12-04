@@ -2,6 +2,9 @@ import type { ReactNode } from 'react'
 import { fmt, type Any } from './api'
 import { DownloadButton } from './download'
 
+/** A /10 rating always with one decimal ('8,0', not '8'). */
+export const fmtRating = (r: number | null | undefined) => (r == null ? '—' : r.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }))
+
 /** Colour of a /10 match rating (same scale everywhere). */
 export const rateColor = (r: number | null | undefined) => (r == null ? '#666' : r >= 8 ? '#1f9d55' : r >= 7 ? '#7cb518' : r >= 6.5 ? '#d4a106' : r >= 6 ? '#d97706' : '#dc2626')
 
