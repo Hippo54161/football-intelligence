@@ -406,3 +406,29 @@ kbd { display: inline-block; margin-left: 6px; padding: 0 5px; font: 600 10.5px/
 .track-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 140px); gap: 8px; align-items: center; }
 .file-btn { position: relative; overflow: hidden; }
 .file-btn input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+/* Match Center */
+.scoreboard { background: linear-gradient(180deg, var(--surface-2), var(--surface-1)); }
+.sb-meta { text-align: center; color: var(--text-muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.sb-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px; margin: 12px 0 16px; }
+.sb-team { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; flex-wrap: wrap; }
+.sb-team.right { justify-content: flex-end; text-align: right; }
+.sb-dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+.sb-xg { width: 100%; font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+.sb-team.right .sb-xg { text-align: right; }
+.sb-score { font-size: 46px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sb-score span { color: var(--text-muted); margin: 0 6px; }
+.cmp { display: flex; flex-direction: column; gap: 8px; }
+.cmp-head { display: grid; grid-template-columns: 70px 1fr 70px; font-weight: 700; font-size: 13px; }
+.cmp-head span:last-child { text-align: right; }
+.cmp-row { display: grid; grid-template-columns: 70px 1fr 70px; align-items: center; gap: 10px; }
+.cmp-v { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cmp-v.right { text-align: right; }
+.cmp-label { font-size: 12px; color: var(--text-secondary); text-align: center; margin-bottom: 3px; }
+.cmp-bar { display: flex; height: 6px; border-radius: 4px; overflow: hidden; gap: 2px; background: var(--surface-2); }
+.cmp-bar i { display: block; height: 100%; }
+.shot-row { display: grid; grid-template-columns: auto 36px minmax(0, 1fr) 42px 74px; gap: 8px; align-items: center; padding: 3px 4px; border-radius: 6px; cursor: pointer; }
+.shot-row:hover { background: var(--hover); }
+.shot-row.goal { background: rgba(245, 228, 0, .06); }
+.tbl.lineup tr.sel td { background: var(--hover); }
+.tbl.lineup tr.sub td { color: var(--text-secondary); }
+@media (max-width: 700px) { .sb-team { font-size: 16px; } .sb-score { font-size: 32px; } }

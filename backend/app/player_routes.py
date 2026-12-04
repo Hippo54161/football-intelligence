@@ -487,3 +487,34 @@ def sources(db: Session = Depends(get_db)):
         u["first"] = min(filter(None, [u["first"], f.uploaded_at]), default=None)
         u["last"] = max(filter(None, [u["last"], f.uploaded_at]), default=None)
     return _ok([{**s, "usage": usage.get(s["id"])} for s in SOURCES])
+
+
+# ------------------------------------------------------------------ Match Center
+@router.get("/match-center/matches")
+def match_center_list(db: Session = Depends(get_db)):
+    """Matches with located events, most recent first (selector of the Match Center)."""
+    from sqlalchemy import func
+
+    from .models import Club, Match
+    counts = dict(db.execute(select(Event.match_id, func.count(Event.id)).where(Event.match_id.is_not(None)).group_by(Event.match_id)).all())
+    names = {c.id: c.name for c in db.scalars(select(Club))}
+    out = []
+    for m in db.scalars(select(Match).where(Match.id.in_(list(counts) or [-1])).order_by(Match.date.desc())):
+        out.append({"id": m.id, "date": m.date, "competition": m.competition, "home": names.get(m.home_club_id), "away": names.get(m.away_club_id),
+                    "score": f"{m.home_goals}-{m.away_goals}" if m.home_goals is not None else None, "events": counts[m.id]})
+    return _ok(out)
+
+
+@router.get("/matches/{mid}/center")
+def match_center_view(mid: int, db: Session = Depends(get_db)):
+    from .analytics.match_center import match_center
+    try:
+        return _ok(match_center(db, mid))
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@router.get("/matches/{mid}/players/{pid}")
+def match_center_player(mid: int, pid: int, db: Session = Depends(get_db)):
+    from .analytics.match_center import match_player
+    return _ok(match_player(db, mid, pid))

@@ -55,7 +55,7 @@ function StatsBombUpdater() {
   const [sel, setSel] = useState('')
   const [matches, setMatches] = useState<Any[]>([])
   const [team, setTeam] = useState('')
-  const [eventsFor, setEventsFor] = useState<'team' | 'all'>('team')
+  const [eventsFor, setEventsFor] = useState<'team' | 'all'>('all')
   const [log, setLog] = useState<string[]>([])
   const [pct, setPct] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -98,7 +98,7 @@ function StatsBombUpdater() {
         <label>Équipe (conseillé : limite le volume)<select id="sb-team" value={team} onChange={(e) => setTeam(e.target.value)} disabled={!matches.length}><option value="">Toutes les équipes</option>
           {teams.map((t) => <option key={t}>{t}</option>)}</select></label>
         <label>Événements localisés (cartes)<select id="sb-events" value={eventsFor} onChange={(e) => setEventsFor(e.target.value as 'team' | 'all')}>
-          <option value="team">Seulement pour l'équipe choisie</option><option value="all">Pour les deux équipes</option></select></label>
+          <option value="all">Pour les deux équipes (Match Center complet)</option><option value="team">Seulement pour l'équipe choisie</option></select></label>
       </div>
       <div className="actions">
         <button className="btn" disabled={!chosen.length || busy} onClick={run}>{busy ? `Import… ${pct} %` : `Importer ${chosen.length || ''} match(s)`}</button>

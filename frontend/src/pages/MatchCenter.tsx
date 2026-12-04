@@ -1,0 +1,306 @@
+/* Match Center: one match, both teams — scoreboard, team comparison, xG flow, shot map, lineups with
+   per-player maps (heatmap, completed/missed passes, shots, defensive actions), pass networks, defence. */
+import { useEffect, useMemo, useState } from 'react'
+import { CartesianGrid, Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { api, fmt, type Any } from '../api'
+import { DefensiveMapView, HeatLayer, mx, my, PassMapView, Pitch, ShotMapView } from '../pitch'
+import { Card, Empty, Limits } from '../ui'
+
+type Side = 'home' | 'away'
+type Tab = 'overview' | 'shots' | 'players' | 'networks' | 'defence'
+const TEAM_COLOR: Record<Side, string> = { home: 'var(--cat-1)', away: 'var(--cat-2)' }
+const OUTCOME: Record<string, string> = { goal: 'But', saved: 'Arrêté', off_target: 'Non cadré', blocked: 'Contré' }
+const DEF_LABEL: Record<string, string> = { tackle: 'Tacle', interception: 'Interception', recovery: 'Récupération', clearance: 'Dégagement',
+  pressure: 'Pressing', block: 'Contre', aerial: 'Duel aérien', duel: 'Duel', error: 'Erreur' }
+const DEF_COLOR: Record<string, string> = { tackle: 'var(--cat-1)', interception: 'var(--cat-3)', recovery: 'var(--series-1)', clearance: 'var(--cat-4)',
+  pressure: 'var(--cat-2)', block: '#b4acf2' }
+
+export default function MatchCenter() {
+  const [list, setList] = useState<Any[] | null>(null)
+  const [mid, setMid] = useState<number | null>(null)
+  useEffect(() => {
+    api.get('/match-center/matches').then((l: Any[]) => { setList(l); if (l.length) setMid(l[0].id) }).catch(() => setList([]))
+  }, [])
+  return (
+    <div className="grid">
+      <Card title="Match Center" span={3}>
+        {!list ? <div className="loading">…</div> : !list.length
+          ? <Empty>Aucun match avec événements localisés. Importez des matchs StatsBomb (Assistant IA), des fichiers d'événements (Data Center) ou publiez un codage vidéo.</Empty>
+          : (
+            <div className="form-row">
+              <select value={mid ?? ''} onChange={(e) => setMid(+e.target.value)} style={{ flex: '1 1 420px' }}>
+                {list.map((m) => <option key={m.id} value={m.id}>{String(m.date).slice(0, 10)} · {m.home} {m.score ?? 'vs'} {m.away} · {m.competition ?? ''} ({m.events} événements)</option>)}
+              </select>
+            </div>)}
+      </Card>
+      {mid && <MatchView key={mid} mid={mid} />}
+    </div>
+  )
+}
+
+function MatchView({ mid }: { mid: number }) {
+  const [d, setD] = useState<Any | null>(null)
+  const [tab, setTab] = useState<Tab>('overview')
+  const [err, setErr] = useState('')
+  useEffect(() => { api.get(`/matches/${mid}/center`).then(setD).catch((e) => setErr(String(e))) }, [mid])
+  if (err) return <Card span={3}><div className="error">{err}</div></Card>
+  if (!d) return <Card span={3}><div className="loading">Chargement du match…</div></Card>
+  const m = d.match
+  const xg = (side: Side) => d.team_stats.find((s: Any) => s.key === 'xg')?.[side]
+  const TABS: [Tab, string][] = [['overview', 'Vue d\'ensemble'], ['shots', 'Tirs & xG'], ['players', 'Joueurs'], ['networks', 'Réseaux de passes'], ['defence', 'Défense & pressing']]
+  return (
+    <>
+      <section className="card scoreboard" style={{ gridColumn: 'span 12' }}>
+        <div className="sb-meta">{m.competition ?? ''} · {String(m.date).slice(0, 10)}{m.season ? ` · ${m.season}` : ''}</div>
+        <div className="sb-row">
+          <div className="sb-team"><i className="sb-dot" style={{ background: TEAM_COLOR.home }} />{m.home.name}<span className="sb-xg">xG {xg('home') != null ? fmt(xg('home'), 2) : '—'}</span></div>
+          <div className="sb-score">{m.score.home ?? '–'}<span>:</span>{m.score.away ?? '–'}</div>
+          <div className="sb-team right">{m.away.name}<i className="sb-dot" style={{ background: TEAM_COLOR.away }} /><span className="sb-xg">xG {xg('away') != null ? fmt(xg('away'), 2) : '—'}</span></div>
+        </div>
+        <div className="subtabs" style={{ marginBottom: 0 }}>
+          {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        </div>
+      </section>
+      {!d.available && <Card span={3}><Empty>Aucun événement localisé pour ce match.</Empty></Card>}
+      {d.available && tab === 'overview' && <Overview d={d} />}
+      {d.available && tab === 'shots' && <Shots d={d} />}
+      {d.available && tab === 'players' && <Players d={d} mid={mid} />}
+      {d.available && tab === 'networks' && <Networks d={d} />}
+      {d.available && tab === 'defence' && <Defence d={d} />}
+      <Card title="Méthode et limites" span={3}><Limits items={d.notes} /></Card>
+    </>
+  )
+}
+
+function Overview({ d }: { d: Any }) {
+  return (
+    <>
+      <Card title="Comparatif des équipes" span={2}>
+        <div className="cmp">
+          <div className="cmp-head"><span style={{ color: TEAM_COLOR.home }}>{d.match.home.name}</span><span /><span style={{ color: TEAM_COLOR.away }}>{d.match.away.name}</span></div>
+          {d.team_stats.map((s: Any) => {
+            const known = s.home != null && s.away != null
+            const h = known ? Number(s.home) : 0, a = known ? Number(s.away) : 0, tot = h + a || 1
+            return (
+              <div key={s.key} className="cmp-row">
+                <span className="cmp-v">{s.home ?? '—'}</span>
+                <div className="cmp-mid">
+                  <div className="cmp-label">{s.label}</div>
+                  <div className="cmp-bar"><i style={{ width: `${(h / tot) * 100}%`, background: TEAM_COLOR.home }} /><i style={{ width: `${(a / tot) * 100}%`, background: TEAM_COLOR.away }} /></div>
+                </div>
+                <span className="cmp-v right">{s.away ?? '—'}</span>
+              </div>)
+          })}
+        </div>
+      </Card>
+      <Card title="Courbe xG cumulée"><XgFlow d={d} /></Card>
+      {(['home', 'away'] as Side[]).map((side) => (
+        <Card key={side} title={`${d.match[side].name} : zones d'activité`} span={side === 'home' ? 2 : 1}>
+          <Pitch title={`Zones d'activité ${d.match[side].name}`} onExport><HeatLayer grid={d.heat[side]} title={(v) => `${v} action(s)`} /></Pitch>
+          <p className="small muted">Toutes les actions localisées de l'équipe, attaque vers la droite.</p>
+        </Card>))}
+    </>
+  )
+}
+
+function XgFlow({ d }: { d: Any }) {
+  const { rows, goals } = useMemo(() => {
+    const shots = [...d.shots].filter((s: Any) => s.xg != null).sort((a: Any, b: Any) => a.minute - b.minute || a.second - b.second)
+    const last = Math.max(90, ...d.shots.map((s: Any) => s.minute + 1))
+    let h = 0, a = 0
+    const rows: Any[] = [{ minute: 0, home: 0, away: 0 }]
+    const goals: Any[] = []
+    for (const s of shots) {
+      rows.push({ minute: s.minute, home: +h.toFixed(2), away: +a.toFixed(2) })
+      if (s.team === 'home') h += s.xg; else a += s.xg
+      rows.push({ minute: s.minute, home: +h.toFixed(2), away: +a.toFixed(2) })
+      if (s.outcome === 'goal') goals.push({ minute: s.minute, y: s.team === 'home' ? h : a, team: s.team })
+    }
+    rows.push({ minute: last, home: +h.toFixed(2), away: +a.toFixed(2) })
+    return { rows, goals }
+  }, [d])
+  if (!d.shots.some((s: Any) => s.xg != null)) return <Empty>Pas d'xG pour les tirs de ce match.</Empty>
+  return (
+    <>
+      <ResponsiveContainer width="100%" height={260}>
+        <LineChart data={rows} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke="var(--grid)" vertical={false} />
+          <XAxis dataKey="minute" type="number" domain={[0, 'dataMax']} stroke="var(--text-muted)" fontSize={11} tickLine={false} unit="'" />
+          <YAxis stroke="var(--text-muted)" fontSize={11} tickLine={false} width={34} />
+          <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} labelFormatter={(l) => `${l}'`} />
+          <Line type="linear" dataKey="home" name={d.match.home.name} stroke={TEAM_COLOR.home} strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line type="linear" dataKey="away" name={d.match.away.name} stroke={TEAM_COLOR.away} strokeWidth={2} dot={false} isAnimationActive={false} />
+          {goals.map((g, i) => <ReferenceDot key={i} x={g.minute} y={g.y} r={5} fill={TEAM_COLOR[g.team as Side]} stroke="var(--surface-1)" />)}
+        </LineChart>
+      </ResponsiveContainer>
+      <div className="legend-row small"><span><i className="sw" style={{ background: TEAM_COLOR.home }} />{d.match.home.name}</span><span><i className="sw" style={{ background: TEAM_COLOR.away }} />{d.match.away.name}</span><span className="muted">● = but</span></div>
+    </>
+  )
+}
+
+/** Both teams on one pitch: home attacks right, away attacks left (mirrored). */
+function Shots({ d }: { d: Any }) {
+  const [sel, setSel] = useState<Any | null>(null)
+  const pos = (s: Any) => (s.team === 'home' ? { x: s.x, y: s.y } : { x: 100 - s.x, y: 100 - s.y })
+  const list = [...d.shots].sort((a: Any, b: Any) => a.minute - b.minute)
+  return (
+    <>
+      <Card title="Carte des tirs des deux équipes" span={2}>
+        <Pitch title="Carte des tirs" onExport>
+          {list.map((s: Any, i: number) => {
+            const p = pos(s), r = 0.9 + 4.5 * Math.sqrt(s.xg ?? 0.05)
+            return (
+              <circle key={i} cx={mx(p.x)} cy={my(p.y)} r={r} className="hit" onClick={() => setSel(s)}
+                fill={s.outcome === 'goal' ? TEAM_COLOR[s.team as Side] : 'none'} fillOpacity={0.85}
+                stroke={TEAM_COLOR[s.team as Side]} strokeWidth={sel === s ? 0.8 : 0.4}>
+                <title>{`${s.minute}' ${s.player ?? ''} — xG ${s.xg != null ? fmt(s.xg, 2) : '—'} · ${OUTCOME[s.outcome] ?? s.outcome ?? ''}`}</title>
+              </circle>)
+          })}
+        </Pitch>
+        <div className="legend-row small">
+          <span><i className="sw" style={{ background: TEAM_COLOR.home }} />{d.match.home.name} → attaque à droite</span>
+          <span><i className="sw" style={{ background: TEAM_COLOR.away }} />{d.match.away.name} ← attaque à gauche</span>
+          <span className="muted">plein = but · vide = occasion manquée · taille = xG</span>
+        </div>
+        {sel && <p className="small detail">{sel.minute}' · <b>{sel.player}</b> · xG {sel.xg != null ? fmt(sel.xg, 2) : '—'} · {OUTCOME[sel.outcome] ?? sel.outcome} · {sel.body_part ?? ''} · {sel.situation ?? ''}</p>}
+      </Card>
+      <Card title={`Tous les tirs (${list.length})`}>
+        <div className="coded-list">
+          {list.map((s: Any, i: number) => (
+            <div key={i} className={`shot-row${s.outcome === 'goal' ? ' goal' : ''}`} onClick={() => setSel(s)}>
+              <i className="sw" style={{ background: TEAM_COLOR[s.team as Side] }} />
+              <span className="small">{s.minute}'</span>
+              <span className="small"><b>{s.player ?? '?'}</b></span>
+              <span className="small">{s.xg != null ? fmt(s.xg, 2) : '—'}</span>
+              <span className={`small ${s.outcome === 'goal' ? 'good-t' : 'muted'}`}>{OUTCOME[s.outcome] ?? s.outcome}</span>
+            </div>))}
+        </div>
+      </Card>
+    </>
+  )
+}
+
+const COLS: [string, string, (p: Any) => string][] = [
+  ['min', 'Min', (p) => String(p.minutes ?? '—')],
+  ['passes', 'Passes', (p) => `${p.passes_ok}/${p.passes}`],
+  ['pass_pct', '%', (p) => (p.pass_pct != null ? `${p.pass_pct}` : '—')],
+  ['missed', 'Ratées', (p) => String(p.passes - p.passes_ok)],
+  ['key', 'P. clés', (p) => String(p.key_passes)],
+  ['prog', 'Prog.', (p) => String(p.progressive_passes)],
+  ['shots', 'Tirs', (p) => (p.shots ? `${p.on_target}/${p.shots}` : '0')],
+  ['xg', 'xG', (p) => (p.xg != null ? fmt(p.xg, 2) : '—')],
+  ['g', 'Buts', (p) => String(p.goals)],
+  ['drib', 'Dribbles', (p) => (p.dribbles ? `${p.dribbles_ok}/${p.dribbles}` : '0')],
+  ['def', 'Tac/Int/Réc', (p) => `${p.tackles_won}/${p.interceptions}/${p.recoveries}`],
+  ['press', 'Press.', (p) => String(p.pressures)],
+  ['lost', 'Pertes', (p) => String(p.lost)],
+]
+
+function Players({ d, mid }: { d: Any; mid: number }) {
+  const [sel, setSel] = useState<{ id: number; side: Side } | null>(null)
+  return (
+    <>
+      {(['home', 'away'] as Side[]).map((side) => (
+        <Card key={side} title={`${d.match[side].name} : joueurs`} span={3}>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="tbl lineup">
+              <thead><tr><th>Joueur</th><th>Poste</th>{COLS.map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
+              <tbody>{d.lineups[side].map((p: Any) => (
+                <tr key={p.player_id} className={`hit${sel?.id === p.player_id ? ' sel' : ''}${p.starter ? '' : ' sub'}`} onClick={() => setSel({ id: p.player_id, side })}>
+                  <td><i className="sw" style={{ background: TEAM_COLOR[side] }} />{p.shirt != null ? `${p.shirt} · ` : ''}<b>{p.name}</b>{p.starter ? '' : ' (entré)'}</td>
+                  <td>{p.position ?? '—'}</td>{COLS.map(([k, , f]) => <td key={k}>{f(p)}</td>)}
+                </tr>))}</tbody>
+            </table>
+          </div>
+          <p className="small muted">Cliquez sur un joueur pour ses cartes du match : heatmap, passes réussies et ratées, tirs, actions défensives.</p>
+        </Card>))}
+      {sel && <PlayerPanel key={sel.id} mid={mid} pid={sel.id} />}
+    </>
+  )
+}
+
+function PlayerPanel({ mid, pid }: { mid: number; pid: number }) {
+  const [p, setP] = useState<Any | null>(null)
+  const [layer, setLayer] = useState('activity')
+  useEffect(() => { api.get(`/matches/${mid}/players/${pid}`).then(setP) }, [mid, pid])
+  if (!p) return <Card span={3}><div className="loading">…</div></Card>
+  if (!p.available) return <Card title={p.player} span={3}><Empty>{p.reason}</Empty></Card>
+  const l = p.line
+  const layers = Object.entries(p.heatmaps.layers) as [string, Any][]
+  const tiles: [string, string | number][] = [['Ballons touchés', l.touches], ['Passes réussies', `${l.passes_ok}/${l.passes}${l.pass_pct != null ? ` (${l.pass_pct} %)` : ''}`],
+    ['Passes ratées', l.passes - l.passes_ok], ['Passes clés', l.key_passes], ['Passes progressives', l.progressive_passes],
+    ['Tirs (cadrés)', `${l.shots} (${l.on_target})`], ['xG', l.xg != null ? fmt(l.xg, 2) : '—'], ['Dribbles réussis', `${l.dribbles_ok}/${l.dribbles}`],
+    ['Tacles gagnés', l.tackles_won], ['Interceptions', l.interceptions], ['Récupérations', l.recoveries], ['Pressings', l.pressures], ['Ballons perdus', l.lost]]
+  return (
+    <>
+      <Card title={`${p.player} : fiche du match`} span={3}>
+        <div className="stats">{tiles.map(([k, v]) => <div key={k} className="stat"><div className="stat-l">{k}</div><div className="stat-v" style={{ fontSize: 18 }}>{v}</div></div>)}</div>
+      </Card>
+      <Card title="Heatmap">
+        <div className="chips">{layers.filter(([, v]) => v.n > 0).map(([k, v]) => <button key={k} className={`chip ${layer === k ? 'on' : ''}`} onClick={() => setLayer(k)}>{v.label} ({v.n})</button>)}</div>
+        <Pitch title={`Heatmap ${p.player}`} onExport><HeatLayer grid={p.heatmaps.layers[layer]?.grid ?? []} title={(v) => `${v} action(s)`} /></Pitch>
+      </Card>
+      <Card title="Passes (filtre « Ratées » pour les passes manquées)" span={2}>{p.passes.passes.length ? <PassMapView data={p.passes} /> : <Empty>Aucune passe.</Empty>}</Card>
+      <Card title="Tirs">{p.shots.shots.length ? <ShotMapView data={p.shots} /> : <Empty>Aucun tir.</Empty>}</Card>
+      <Card title="Actions défensives" span={2}>{p.defensive.actions.length ? <DefensiveMapView data={p.defensive} /> : <Empty>Aucune action défensive.</Empty>}</Card>
+    </>
+  )
+}
+
+function Networks({ d }: { d: Any }) {
+  return (
+    <>
+      {(['home', 'away'] as Side[]).map((side) => {
+        const net = d.networks[side]
+        const pos: Record<number, Any> = Object.fromEntries(net.nodes.map((n: Any) => [n.player_id, n]))
+        const maxE = Math.max(1, ...net.edges.map((e: Any) => e.count))
+        const maxP = Math.max(1, ...net.nodes.map((n: Any) => n.passes))
+        return (
+          <Card key={side} title={`${d.match[side].name} : réseau de passes`} span={side === 'home' ? 2 : 1}>
+            {!net.nodes.length ? <Empty>Pas assez de passes réussies entre titulaires.</Empty> : (
+              <Pitch title={`Réseau de passes ${d.match[side].name}`} onExport>
+                {net.edges.map((e: Any, i: number) => pos[e.from] && pos[e.to] && (
+                  <line key={i} x1={mx(pos[e.from].x)} y1={my(pos[e.from].y)} x2={mx(pos[e.to].x)} y2={my(pos[e.to].y)}
+                    stroke={TEAM_COLOR[side]} strokeOpacity={0.25 + 0.6 * (e.count / maxE)} strokeWidth={0.25 + 1.6 * (e.count / maxE)} strokeLinecap="round">
+                    <title>{`${pos[e.from].name} → ${pos[e.to].name} : ${e.count} passes`}</title></line>))}
+                {net.nodes.map((n: Any) => (
+                  <g key={n.player_id}>
+                    <circle cx={mx(n.x)} cy={my(n.y)} r={1.2 + 2.2 * Math.sqrt(n.passes / maxP)} fill={TEAM_COLOR[side]} stroke="var(--surface-1)" strokeWidth={0.4}>
+                      <title>{`${n.name} : ${n.passes} passes`}</title></circle>
+                    <text x={mx(n.x)} y={my(n.y) + 4.8} className="pn-label">{n.name.split(' ').slice(-1)[0]}</text>
+                  </g>))}
+              </Pitch>)}
+            <p className="small muted">{net.method}</p>
+          </Card>)
+      })}
+    </>
+  )
+}
+
+function Defence({ d }: { d: Any }) {
+  const [type, setType] = useState('all')
+  const types = Array.from(new Set([...d.defence.home, ...d.defence.away].map((a: Any) => a.type))) as string[]
+  return (
+    <>
+      <Card title="Filtre" span={3}>
+        <div className="chips">
+          <button className={`chip ${type === 'all' ? 'on' : ''}`} onClick={() => setType('all')}>Toutes</button>
+          {types.map((t) => <button key={t} className={`chip ${type === t ? 'on' : ''}`} onClick={() => setType(t)}><i className="sw" style={{ background: DEF_COLOR[t] ?? '#888' }} />{DEF_LABEL[t] ?? t}</button>)}
+        </div>
+      </Card>
+      {(['home', 'away'] as Side[]).map((side) => {
+        const acts = d.defence[side].filter((a: Any) => type === 'all' || a.type === type)
+        const high = acts.filter((a: Any) => a.x >= 60).length
+        return (
+          <Card key={side} title={`${d.match[side].name} : actions défensives (${acts.length})`} span={side === 'home' ? 2 : 1}>
+            <Pitch title={`Défense ${d.match[side].name}`} onExport>
+              {acts.map((a: Any, i: number) => (
+                <circle key={i} cx={mx(a.x)} cy={my(a.y)} r={0.9} fill={DEF_COLOR[a.type] ?? '#888'} fillOpacity={a.won === false ? 0.35 : 0.85}>
+                  <title>{`${a.minute}' ${a.player ?? ''} — ${DEF_LABEL[a.type] ?? a.type}`}</title></circle>))}
+            </Pitch>
+            <p className="small muted">{acts.length ? `${Math.round((high / acts.length) * 100)} % dans les 40 % les plus hauts du terrain (attaque vers la droite).` : ''}</p>
+          </Card>)
+      })}
+    </>
+  )
+}

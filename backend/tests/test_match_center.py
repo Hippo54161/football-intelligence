@@ -1,0 +1,61 @@
+"""Match Center on a StatsBomb-format match (synthetic events, real converter and importer)."""
+from fastapi.testclient import TestClient
+
+from app.main import app
+from tests.test_ai_statsbomb import LINEUPS, MATCH
+
+c = TestClient(app)
+
+
+def _ev(i, t, team, player, loc, minute=10, **kw):
+    return {"id": i, "index": 1, "type": {"name": t}, "team": {"name": team}, "player": {"name": player}, "period": 1,
+            "minute": minute, "second": 0, "location": loc, "possession_team": {"name": team}, "duration": 1.0, **kw}
+
+
+def test_match_center_both_teams_lineups_shots_and_player_maps():
+    match = {**MATCH, "match_id": 777001, "home_team": {"home_team_name": "MC Home", "managers": []},
+             "away_team": {"away_team_name": "MC Away", "managers": []}, "home_score": 1, "away_score": 0}
+    lineups = [{**LINEUPS[0], "team_name": "MC Home", "lineup": [
+        {"player_name": "MC Nine", "jersey_number": 9, "cards": [], "positions": [{"position": "Center Forward", "from": "00:00", "to": None, "start_reason": "Starting XI"}]},
+        {"player_name": "MC Ten", "jersey_number": 10, "cards": [], "positions": [{"position": "Center Attacking Midfield", "from": "00:00", "to": None, "start_reason": "Starting XI"}]}]},
+        {**LINEUPS[1], "team_name": "MC Away", "lineup": [
+        {"player_name": "MC Four", "jersey_number": 4, "cards": [], "positions": [{"position": "Center Back", "from": "00:00", "to": None, "start_reason": "Starting XI"}]}]}]
+
+    def p(i, who, to, ok=True, kp=False, m=5):
+        return _ev(i, "Pass", "MC Home", who, [60, 40], minute=m, **{"pass": {
+            "end_location": [90, 35], "recipient": {"name": to}, **({} if ok else {"outcome": {"name": "Incomplete"}}),
+            **({"shot_assist": True, "assisted_shot_id": "s1"} if kp else {})}})
+
+    events = [p("p1", "MC Ten", "MC Nine"), p("p2", "MC Ten", "MC Nine"), p("p3", "MC Ten", "MC Nine"), p("p4", "MC Ten", "MC Nine", ok=False),
+              p("p5", "MC Ten", "MC Nine", kp=True, m=20),
+              _ev("s1", "Shot", "MC Home", "MC Nine", [110, 40], minute=21, shot={"statsbomb_xg": 0.45, "outcome": {"name": "Goal"},
+                                                                              "type": {"name": "Open Play"}, "body_part": {"name": "Right Foot"}}),
+              _ev("s2", "Shot", "MC Away", "MC Four", [95, 30], minute=60, shot={"statsbomb_xg": 0.05, "outcome": {"name": "Off T"},
+                                                                             "type": {"name": "Open Play"}, "body_part": {"name": "Head"}}),
+              _ev("d1", "Interception", "MC Away", "MC Four", [30, 40], minute=6, interception={"outcome": {"name": "Won"}})]
+    r = c.post("/api/connectors/statsbomb/match", json={"match": match, "events": events, "lineups": lineups,
+                                                         "competition": "MC Cup", "season": "2022"}).json()
+    assert r["status"] == "imported"
+    mid = next(x["id"] for x in c.get("/api/match-center/matches").json() if x["home"] == "MC Home")
+    mc = c.get(f"/api/matches/{mid}/center").json()
+    assert mc["match"]["score"] == {"home": 1, "away": 0} and mc["available"]
+    stats = {s["key"]: s for s in mc["team_stats"]}
+    assert stats["xg"]["home"] == 0.45 and stats["xg"]["away"] == 0.05 and stats["shots"]["away"] == 1
+    assert stats["passes"]["home"] == 5 and stats["pass_pct"]["home"] == 80 and stats["interceptions"]["away"] == 1
+    assert {s["team"] for s in mc["shots"]} == {"home", "away"}
+    home = {pl["name"]: pl for pl in mc["lineups"]["home"]}
+    assert home["MC Ten"]["passes"] == 5 and home["MC Ten"]["passes_ok"] == 4 and home["MC Ten"]["key_passes"] == 1
+    assert home["MC Nine"]["goals"] == 1 and home["MC Nine"]["xg"] == 0.45 and home["MC Nine"]["starter"]
+    net = mc["networks"]["home"]
+    assert any(e["count"] >= 3 for e in net["edges"]) and {n["name"] for n in net["nodes"]} == {"MC Ten", "MC Nine"}
+    pl = c.get(f"/api/matches/{mid}/players/{home['MC Ten']['player_id']}").json()
+    assert pl["available"] and len(pl["passes"]["passes"]) == 5
+    assert sum(1 for x in pl["passes"]["passes"] if x["complete"] is False) == 1
+    assert c.get("/api/matches/999999/center").status_code == 404
+
+
+def test_team_without_events_is_unknown_not_zero():
+    from app.analytics.match_center import _team_rows
+    rows = {r["key"]: r for r in _team_rows({"home": [], "away": []}, {"home": {"possession": 40}}, {"home": 1, "away": 2})}
+    assert rows["goals"]["home"] == 1 and rows["possession"]["home"] == 40
+    assert "shots" not in rows and "passes" not in rows      # both unknown: the line is not shown at all

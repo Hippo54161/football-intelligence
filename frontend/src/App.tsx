@@ -4,6 +4,7 @@ import { backupWorkspace, onEngineStatus, restoreWorkspace, saveBlob, startEngin
 import ClubPage from './pages/ClubPage'
 import AiPage from './pages/AiPage'
 import AnalystPage from './pages/AnalystPage'
+import MatchCenter from './pages/MatchCenter'
 import VideoCoding from './pages/VideoCoding'
 import VisionPage from './pages/VisionPage'
 import DataCenter from './pages/DataCenter'
@@ -11,9 +12,10 @@ import PlayerPage from './pages/PlayerPage'
 import ScoutingPage from './pages/ScoutingPage'
 import { Card } from './ui'
 
-type Tab = 'home' | 'club' | 'player' | 'scouting' | 'data' | 'coding' | 'vision' | 'analyst' | 'ai'
+type Tab = 'home' | 'match' | 'club' | 'player' | 'scouting' | 'data' | 'coding' | 'vision' | 'analyst' | 'ai'
 const ICONS: Record<Tab, string> = {
   home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  match: 'M3 5h18v14H3zM12 5v14M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM3 9h3v6H3M21 9h-3v6h3',
   club: 'M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z',
   player: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0',
   scouting: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 17l-4.3-4.3',
@@ -24,7 +26,7 @@ const ICONS: Record<Tab, string> = {
   data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
 }
 const TABS: { id: Tab; label: string; hint: string }[] = [
-  { id: 'home', label: 'Accueil', hint: 'Vue d\'ensemble' }, { id: 'club', label: 'Club Intelligence', hint: 'Performance collective' },
+  { id: 'home', label: 'Accueil', hint: 'Vue d\'ensemble' }, { id: 'match', label: 'Match Center', hint: 'Un match, les deux équipes' }, { id: 'club', label: 'Club Intelligence', hint: 'Performance collective' },
   { id: 'player', label: 'Player Intelligence', hint: 'Performance individuelle' }, { id: 'scouting', label: 'Scouting', hint: 'Recrutement' },
   { id: 'data', label: 'Data Center', hint: 'Imports & sources' },
   { id: 'coding', label: 'Codage vidéo', hint: 'YouTube ou fichier → événements' }, { id: 'vision', label: 'Détection auto', hint: 'Fichier vidéo → joueurs, équipes, positions' }, { id: 'analyst', label: 'AI Football Analyst', hint: 'Questions → analyses (gratuit, local)' },
@@ -125,6 +127,7 @@ export default function App() {
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <main>
         {tab === 'home' && <Home go={setTab} />}
+        {tab === 'match' && <MatchCenter />}
         {tab === 'club' && <ClubPage clubId={clubId} setClubId={setClubId} openPlayer={openPlayer} />}
         {tab === 'player' && <PlayerPage playerId={playerId} setPlayerId={setPlayerId} openClub={openClub} />}
         {tab === 'scouting' && <ScoutingPage openPlayer={openPlayer} />}
