@@ -351,7 +351,7 @@ def match_center(db: Session, match_id: int) -> dict:
               "pas nuls. Réimportez le match avec les événements des deux équipes." for side in ("home", "away") if events and not ev[side]],
             "xG : valeur du fournisseur, ou modèle ouvert pour les tirs codés en vidéo." if has_xg else "Aucun xG disponible pour ces tirs.",
             None if not events or enriched(events) else "Données détaillées absentes (pression, types de passes, positions au moment du tir, fautes, arrêts) : "
-            "réimportez le match depuis l'Assistant IA, option « Réimporter les matchs déjà présents ».",
+            "réimportez le match depuis « Données → Matchs StatsBomb », option « Réimporter les matchs déjà présents ».",
             "Possession : valeur importée (fournisseur ou estimation vidéo) ; les autres indicateurs sont recalculés à partir des événements.",
         ] if n],
     }

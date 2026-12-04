@@ -53,7 +53,7 @@ export default function VideoTab({ playerId, clubId, statKey, setStatKey }: { pl
         {current && (current.playable
           ? <video ref={ref} className="player-video" controls src={src ?? undefined} onTimeUpdate={(e) => { if (current.end_s && e.currentTarget.currentTime > current.end_s) e.currentTarget.pause() }} />
           : <div className="warn small">« {current.video} » est un lien non téléchargé : la séquence ({fmt(current.start_s, 0)}–{fmt(current.end_s, 0)} s) ne peut pas être lue ici.</div>)}
-        {!clips.length ? <Empty>Aucune séquence pour ce filtre. Les séquences sont créées en synchronisant une vidéo de match avec les événements (panneau de droite) ou par marquage manuel dans le Data Center.</Empty> : (
+        {!clips.length ? <Empty>Aucune séquence pour ce filtre. Les séquences sont créées en synchronisant une vidéo de match avec les événements (panneau de droite) ou par marquage manuel dans « Données ».</Empty> : (
           <table className="tbl"><thead><tr><th>Temps vidéo</th><th>Action</th><th>Statistique</th><th>Origine</th><th>Validation</th><th /></tr></thead>
             <tbody>{clips.map((c) => (
               <tr key={c.id} className={current?.id === c.id ? 'hl' : ''}>

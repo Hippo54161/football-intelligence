@@ -50,7 +50,7 @@ export default function VisionPage() {
             <input type="file" accept="application/json,.json" onChange={(e) => importAnalysis(e.target.files?.[0], setImportMsg)} /></label>
         </div>
         {importMsg && <p className="small">{importMsg.text} {importMsg.clubs && Object.entries(importMsg.clubs).map(([name, id]) => (
-          <button key={name} className="chip" onClick={() => window.dispatchEvent(new CustomEvent('fi:open-club', { detail: id }))}>Ouvrir {name} dans Club Intelligence</button>))}</p>}
+          <button key={name} className="chip" onClick={() => window.dispatchEvent(new CustomEvent('fi:open-club', { detail: id }))}>Ouvrir {name} dans Clubs</button>))}</p>}
         <p className="small muted">Un fichier de l'ordinateur est lu sur place, sans être copié dans l'application : idéal pour un match entier (plusieurs centaines de Mo). Seuls les résultats sont enregistrés. Les liens YouTube ne peuvent pas être analysés automatiquement (téléchargement interdit) : utilisez l'onglet « Codage vidéo ».</p>
         {err && <div className="error">{err}</div>}
       </Card>
@@ -394,7 +394,7 @@ function PublishMatch({ vid, s }: { vid: number; s: Any }) {
   const sw = (k: 'A' | 'B') => <i className="sw" style={{ background: s.teams?.[k]?.color }} />
   return (
     <Card title="Publier dans l'application" span={3}>
-      <p className="small muted">La vidéo reste ici ; les données de l'analyse vont dans les parties concernées : le match est créé entre les deux clubs (possession estimée importée comme statistique d'équipe, source « Détection vidéo automatique »), et les statistiques de suivi s'affichent dans Club Intelligence pour chaque club, vues de son côté.{pub ? ' Republier remplace la publication précédente.' : ''}</p>
+      <p className="small muted">La vidéo reste ici ; les données de l'analyse vont dans les parties concernées : le match est créé entre les deux clubs (possession estimée importée comme statistique d'équipe, source « Détection vidéo automatique »), et les statistiques de suivi s'affichent dans Clubs pour chaque club, vues de son côté.{pub ? ' Republier remplace la publication précédente.' : ''}</p>
       <div className="form-row">
         <input placeholder="Équipe à domicile" value={f.home} onChange={set('home')} />
         <input placeholder="Équipe à l'extérieur" value={f.away} onChange={set('away')} />
@@ -417,7 +417,7 @@ function PublishMatch({ vid, s }: { vid: number; s: Any }) {
         <button className="btn ghost" onClick={() => exportAnalysis(vid, s)}>Exporter l'analyse (JSON)</button>
       </div>
       {msg && <p className="small">{msg.text} {msg.clubs && Object.entries(msg.clubs).map(([name, id]) => (
-        <button key={name} className="chip" onClick={() => window.dispatchEvent(new CustomEvent('fi:open-club', { detail: id }))}>Ouvrir {name} dans Club Intelligence</button>))}</p>}
+        <button key={name} className="chip" onClick={() => window.dispatchEvent(new CustomEvent('fi:open-club', { detail: id }))}>Ouvrir {name} dans Clubs</button>))}</p>}
     </Card>
   )
 }
@@ -445,6 +445,6 @@ async function importAnalysis(file: File | undefined, setMsg: (m: { text: string
       const p = doc.publication
       const r = await api.post(`/videos/${id}/vision/publish`, p)
       setMsg({ text: `Analyse importée et publiée : ${p.home} – ${p.away} du ${p.date}.`, clubs: { [p.home]: r.club_ids.home, [p.away]: r.club_ids.away } })
-    } else setMsg({ text: `Analyse importée (${doc.vision.frames} images, ${doc.vision.tracks_total ?? doc.vision.tracks?.length ?? 0} pistes). Publiez-la depuis la vidéo pour l'envoyer dans Club Intelligence.` })
+    } else setMsg({ text: `Analyse importée (${doc.vision.frames} images, ${doc.vision.tracks_total ?? doc.vision.tracks?.length ?? 0} pistes). Publiez-la depuis la vidéo pour l'envoyer dans Clubs.` })
   } catch (e) { setMsg({ text: String((e as Error).message ?? e) }) }
 }

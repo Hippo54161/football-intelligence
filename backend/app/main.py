@@ -748,7 +748,7 @@ def connectors():
     return [{**c, "status": "configuré" if os.environ.get(f"FI_{c['id'].upper()}_KEY") else "non configuré",
              "implemented": False,
              "note": "Connecteur préparé, non implémenté : nécessite un contrat ou une clé, et la vérification des "
-                     "droits d'usage. En attendant, importez les exports fichiers dans le Data Center."} for c in CONNECTORS]
+                     "droits d'usage. En attendant, importez les exports fichiers dans « Données »."} for c in CONNECTORS]
 
 
 from .player_routes import router as player_router  # noqa: E402

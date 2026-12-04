@@ -279,9 +279,9 @@ function Report({ playerId, season }: { playerId: number; season: string }) {
           </section>))}
       </Card>
       <Card title="Rédaction par IA" sub="Réécriture du rapport en langage naturel par Claude (optionnel, nécessite une clé payante).">
-        <p className="small">Claude rédige un rapport professionnel à partir des seuls faits ci-contre. Les nombres absents des faits sont signalés. Nécessite votre clé API (Assistant IA).</p>
+        <p className="small">Claude rédige un rapport professionnel à partir des seuls faits ci-contre. Les nombres absents des faits sont signalés. Nécessite votre clé Claude (Analyste IA → Clé Claude).</p>
         <button className="btn" disabled={!hasKey() || busy} onClick={async () => { setBusy(true); setAi(null); try { setAi(await writeReport(rep)) } catch (e) { setAi({ error: friendlyError(e) }) } setBusy(false) }}>{busy ? 'Rédaction…' : 'Générer la version IA'}</button>
-        {!hasKey() && <div className="warn small">Ajoutez votre clé API dans « Assistant IA ».</div>}
+        {!hasKey() && <div className="warn small">Ajoutez votre clé dans « Analyste IA → Clé Claude ».</div>}
         {ai?.text && <div className="ai-text"><span className="dc dc-ai_generated">Généré par IA</span> <span className="muted small">{ai.model} · {fmt(ai.usage.costUsd, 3)} $</span>
           {ai.unverified.length > 0 && <div className="warn small">Nombres absents des faits, à vérifier : {ai.unverified.join(', ')}</div>}
           {ai.text.split('\n').map((p: string, i: number) => p.trim() && <p key={i} className="small">{p}</p>)}

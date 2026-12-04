@@ -168,7 +168,7 @@ export function PlayerDetail({ p, color }: { p: Any; color: string }) {
   const v = (n: Any, unit = '') => (n == null ? '—' : `${n}${unit}`)
   if (!p.enriched) return (
     <Card title="Profil détaillé" span={3}>
-      <Empty>Données détaillées absentes pour ce match (pression, types de passes, duels aériens, fautes, gardien). Réimportez-le depuis l'Assistant IA avec l'option « Réimporter les matchs déjà présents ».</Empty>
+      <Empty>Données détaillées absentes pour ce match (pression, types de passes, duels aériens, fautes, gardien). Réimportez-le depuis « Données → Matchs StatsBomb » avec l'option « Réimporter les matchs déjà présents ».</Empty>
     </Card>)
   const groups: [string, [string, string | number][]][] = [
     ['Passe', [['xA (xG des tirs préparés)', fmt(x.xa, 2)], ['Passes sous pression', `${x.passes_under_pressure} (${v(x.pressure_pass_pct, ' %')} réussies)`],

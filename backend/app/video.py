@@ -51,7 +51,7 @@ def register_link(url: str) -> tuple[str, str]:
     host = p.netloc.lower()
     if "youtu" in host:
         detail = ("Lien YouTube enregistré : non analysé automatiquement (le téléchargement est interdit par les conditions "
-                  "de YouTube). Lecture et codage manuel des actions possibles dans l'onglet « Codage vidéo ».")
+                  "de YouTube). Lecture et codage manuel des actions possibles dans « Vidéo → Codage manuel ».")
     else:
         detail = ("Lien enregistré mais NON analysé : aucune vidéo n'a été téléchargée. Importez directement le fichier "
                   "MP4/MOV/MKV/WebM ou un extrait pour l'analyser.")

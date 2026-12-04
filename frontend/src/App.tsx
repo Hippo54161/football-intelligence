@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { api, fmt, type Any } from './api'
 import { backupWorkspace, onEngineStatus, restoreWorkspace, saveBlob, startEngine, wipeWorkspace, type EngineStatus } from './engine'
 import ClubPage from './pages/ClubPage'
-import AiPage from './pages/AiPage'
-import AnalystPage from './pages/AnalystPage'
+import { ClaudePage, StatsBombPage, VideoAiPage } from './pages/AiPage'
+import AnalystPage, { SourcesPage } from './pages/AnalystPage'
 import MatchCenter from './pages/MatchCenter'
 import VideoCoding from './pages/VideoCoding'
 import VisionPage from './pages/VisionPage'
@@ -12,26 +12,26 @@ import PlayerPage from './pages/PlayerPage'
 import ScoutingPage from './pages/ScoutingPage'
 import { Card } from './ui'
 
-type Tab = 'home' | 'match' | 'club' | 'player' | 'scouting' | 'data' | 'coding' | 'vision' | 'analyst' | 'ai'
-const ICONS: Record<Tab, string> = {
-  home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
-  match: 'M3 5h18v14H3zM12 5v14M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM3 9h3v6H3M21 9h-3v6h3',
-  club: 'M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z',
-  player: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0',
-  scouting: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 17l-4.3-4.3',
-  coding: 'M4 5h16v14H4zM10 9l5 3-5 3z',
-  vision: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
-  analyst: 'M4 5h16v11H8l-4 4zM8 13V10M12 13V8M16 13v-2',
-  ai: 'M12 2l2.4 5.6L20 10l-5.6 2.4L12 18l-2.4-5.6L4 10l5.6-2.4z M19 15l1 2 2 1-2 1-1 2-1-2-2-1 2-1z',
-  data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
-}
-const TABS: { id: Tab; label: string; hint: string }[] = [
-  { id: 'home', label: 'Accueil', hint: 'Vue d\'ensemble' }, { id: 'match', label: 'Match Center', hint: 'Un match, les deux équipes' }, { id: 'club', label: 'Club Intelligence', hint: 'Performance collective' },
-  { id: 'player', label: 'Player Intelligence', hint: 'Performance individuelle' }, { id: 'scouting', label: 'Scouting', hint: 'Recrutement' },
-  { id: 'data', label: 'Data Center', hint: 'Imports & sources' },
-  { id: 'coding', label: 'Codage vidéo', hint: 'YouTube ou fichier → événements' }, { id: 'vision', label: 'Détection auto', hint: 'Fichier vidéo → joueurs, équipes, positions' }, { id: 'analyst', label: 'AI Football Analyst', hint: 'Questions → analyses (gratuit, local)' },
-  { id: 'ai', label: 'Assistant IA', hint: 'StatsBomb gratuit · Claude optionnel (payant)' },
+/** Pages (one per URL hash). Sections group them in the side menu; a section with several pages shows sub-tabs. */
+type Tab = 'home' | 'match' | 'club' | 'player' | 'scouting' | 'coding' | 'vision' | 'videoai' | 'analyst' | 'claude' | 'data' | 'statsbomb' | 'sources'
+type SectionId = 'home' | 'match' | 'club' | 'players' | 'video' | 'ia' | 'donnees'
+const SECTIONS: { id: SectionId; label: string; hint: string; icon: string; pages: { id: Tab; label: string }[] }[] = [
+  { id: 'home', label: 'Accueil', hint: 'Vue d\'ensemble', icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', pages: [{ id: 'home', label: 'Accueil' }] },
+  { id: 'match', label: 'Match Center', hint: 'Un match, les deux équipes', icon: 'M3 5h18v14H3zM12 5v14M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM3 9h3v6H3M21 9h-3v6h3', pages: [{ id: 'match', label: 'Match Center' }] },
+  { id: 'club', label: 'Clubs', hint: 'Performance collective', icon: 'M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z', pages: [{ id: 'club', label: 'Clubs' }] },
+  { id: 'players', label: 'Joueurs', hint: 'Fiches, comparaison, scouting', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0',
+    pages: [{ id: 'player', label: 'Fiche joueur' }, { id: 'scouting', label: 'Scouting' }] },
+  { id: 'video', label: 'Vidéo', hint: 'Codage, détection, analyse', icon: 'M4 5h16v14H4zM10 9l5 3-5 3z',
+    pages: [{ id: 'coding', label: 'Codage manuel' }, { id: 'vision', label: 'Détection automatique' }, { id: 'videoai', label: 'Analyse par Claude (payant)' }] },
+  { id: 'ia', label: 'Analyste IA', hint: 'Questions en français', icon: 'M4 5h16v11H8l-4 4zM8 13V10M12 13V8M16 13v-2',
+    pages: [{ id: 'analyst', label: 'Poser une question' }, { id: 'claude', label: 'Clé Claude (optionnel)' }] },
+  { id: 'donnees', label: 'Données', hint: 'Imports, StatsBomb, sources', icon: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+    pages: [{ id: 'data', label: 'Importer des fichiers' }, { id: 'statsbomb', label: 'Matchs StatsBomb (gratuit)' }, { id: 'sources', label: 'Sources' }] },
 ]
+const PAGES = SECTIONS.flatMap((s) => s.pages.map((p) => p.id))
+const sectionOf = (t: Tab) => SECTIONS.find((s) => s.pages.some((p) => p.id === t)) ?? SECTIONS[0]
+/** Old addresses keep working. */
+const ALIASES: Record<string, Tab> = { ai: 'statsbomb' }
 
 function Storage() {
   const [msg, setMsg] = useState('')
@@ -82,7 +82,7 @@ function Icon({ d }: { d: string }) {
 }
 
 export default function App() {
-  const fromHash = (): Tab => (TABS.some((t) => t.id === location.hash.slice(1)) ? (location.hash.slice(1) as Tab) : 'home')
+  const fromHash = (): Tab => { const h = location.hash.slice(1); return ALIASES[h] ?? (PAGES.includes(h as Tab) ? (h as Tab) : 'home') }
   const [tab, setTab] = useState<Tab>(fromHash)
   // Once opened, the detection page stays mounted (hidden) so a running analysis survives tab changes.
   const [visionOpened, setVisionOpened] = useState(false)
@@ -109,16 +109,18 @@ export default function App() {
       <header className="mobilebar">
         <button className="burger" aria-label="Ouvrir le menu" aria-expanded={open} onClick={() => setOpen(!open)}><span /><span /><span /></button>
         <div className="brand-mini"><i className="logo-dot" />FI</div>
-        <span className="mobilebar-title">{TABS.find((t) => t.id === tab)?.label}</span>
+        <span className="mobilebar-title">{sectionOf(tab).label}</span>
       </header>
       <aside className="sidebar" aria-label="Navigation principale">
         <div className="brand"><i className="logo-dot" /><div><b>Football</b><span>Intelligence</span></div></div>
         <nav className="side-nav">
-          {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
-              <Icon d={ICONS[t.id]} /><span className="sn-text"><span>{t.label}</span><small>{t.hint}</small></span>
-            </button>
-          ))}
+          {SECTIONS.map((sec) => {
+            const on = sectionOf(tab).id === sec.id
+            return (
+              <button key={sec.id} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={() => go(on ? tab : sec.pages[0].id)}>
+                <Icon d={sec.icon} /><span className="sn-text"><span>{sec.label}</span><small>{sec.hint}</small></span>
+              </button>)
+          })}
         </nav>
         <div className="side-foot">
           <Storage />
@@ -126,6 +128,11 @@ export default function App() {
       </aside>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <main>
+        {sectionOf(tab).pages.length > 1 && (
+          <nav className="section-tabs" aria-label={sectionOf(tab).label}>
+            <span className="eyebrow">{sectionOf(tab).label}</span>
+            {sectionOf(tab).pages.map((p) => <button key={p.id} className={tab === p.id ? 'on' : ''} aria-current={tab === p.id ? 'page' : undefined} onClick={() => go(p.id)}>{p.label}</button>)}
+          </nav>)}
         {tab === 'home' && <Home go={setTab} />}
         {tab === 'match' && <MatchCenter />}
         {tab === 'club' && <ClubPage clubId={clubId} setClubId={setClubId} openPlayer={openPlayer} />}
@@ -134,8 +141,11 @@ export default function App() {
         {tab === 'data' && <DataCenter />}
         {tab === 'coding' && <VideoCoding />}
         {(visionOpened || tab === 'vision') && <div hidden={tab !== 'vision'}><VisionPage /></div>}
+        {tab === 'videoai' && <VideoAiPage />}
         {tab === 'analyst' && <AnalystPage />}
-        {tab === 'ai' && <AiPage />}
+        {tab === 'claude' && <ClaudePage />}
+        {tab === 'statsbomb' && <StatsBombPage />}
+        {tab === 'sources' && <SourcesPage />}
       </main>
     </div>
   )
@@ -152,10 +162,10 @@ function Home({ go }: { go: (t: Tab) => void }) {
   }, [])
   const tiles: { t: Tab; title: string; text: string }[] = [
     { t: 'match', title: 'Match Center', text: 'Un match, les deux équipes : xG, tirs, momentum, notes, joueur par joueur' },
-    { t: 'club', title: 'Club Intelligence', text: 'Offensive, défense, tactique, effectif, physique collectif' },
-    { t: 'player', title: 'Player Intelligence', text: 'Cartes, notes par poste, GPS, vidéo, rapport' },
+    { t: 'club', title: 'Clubs', text: 'Offensive, défense, tactique, effectif, physique collectif' },
+    { t: 'player', title: 'Joueurs', text: 'Cartes, notes par poste, GPS, vidéo, rapport' },
     { t: 'scouting', title: 'Scouting', text: 'Shortlist, adéquation tactique, profils similaires' },
-    { t: 'data', title: 'Data Center', text: 'Stats, événements, GPS, vidéos' },
+    { t: 'statsbomb', title: 'Matchs StatsBomb', text: 'Importer gratuitement de vrais matchs (Coupe du monde, Euro, ligues…)' },
   ]
   return (
     <div className="bento">
@@ -167,7 +177,7 @@ function Home({ go }: { go: (t: Tab) => void }) {
           {counts.files === 0
             ? <button className="btn" onClick={() => go('data')}>Importer vos premiers fichiers →</button>
             : <button className="btn" onClick={() => go('player')}>Ouvrir un joueur →</button>}
-          <button className="btn ghost" onClick={() => go('data')}>Data Center</button>
+          <button className="btn ghost" onClick={() => go('statsbomb')}>Importer des matchs StatsBomb</button>
         </div>
       </section>
       {(['clubs', 'players', 'matches', 'files'] as const).map((k, i) => (
@@ -186,7 +196,7 @@ function Home({ go }: { go: (t: Tab) => void }) {
           <tr><td>GPS & Performance Tracking</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">OpenField-like, résumés STATSports-like, Polar, GPX, TCX, FIT ; zones, sprints, acc/déc, ACWR, alertes</td></tr>
           <tr><td>Data Fusion Engine</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Synchronisation événements ↔ GPS par horodatage des coups d'envoi</td></tr>
           <tr><td>Video Intelligence</td><td><span className="badge s-partial">partiel</span></td><td className="small muted">Ingestion, chronologie manuelle. Vision par ordinateur : {health ? (health.video_runtime.opencv ? 'OpenCV présent' : 'non installée') : '…'}</td></tr>
-          <tr><td>StatsBomb Open Data</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Import gratuit de vrais matchs (Assistant IA)</td></tr>
+          <tr><td>StatsBomb Open Data</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Import gratuit de vrais matchs (Données → Matchs StatsBomb)</td></tr>
           <tr><td>AI Football Analyst</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Questions en français → analyses ; modèle local optionnel (WebGPU / Ollama)</td></tr>
           <tr><td>Connecteurs (Opta, Wyscout…)</td><td><span className="badge">préparés</span></td><td className="small muted">Nécessitent licences et clés API</td></tr>
           <tr><td>Stockage</td><td><span className="badge s-processed">local</span></td><td className="small muted">Base de données et fichiers dans ce navigateur uniquement ; sauvegarde et restauration depuis la barre latérale</td></tr>
@@ -233,7 +243,7 @@ function GettingStarted({ go }: { go: (t: Tab) => void }) {
           onClick={() => saveBlob(new Blob(['\ufeff' + t.cols.join(',') + '\n'], { type: 'text/csv' }), t.name)}>⤓ {t.label}</button>))}
       </div>
       <p className="muted small">Modèles vides (en-têtes uniquement). Les noms de colonnes de FBref, StatsBomb, Wyscout ou en français sont aussi reconnus automatiquement.
-        <button className="link" onClick={() => go('data')}> Aller au Data Center →</button></p>
+        <button className="link" onClick={() => go('data')}> Aller à Données →</button></p>
     </section>
   )
 }

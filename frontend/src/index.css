@@ -636,3 +636,17 @@ label.check { display: flex; gap: 8px; align-items: flex-start; flex-direction: 
   .cmp-head { grid-template-columns: 1fr 1fr; }
   .cmp-head span:nth-child(2) { display: none; }
 }
+
+/* section sub-tabs (Joueurs, Vidéo, Analyste IA, Données) */
+.section-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; padding: 4px; border: 1px solid var(--border);
+  border-radius: 16px; background: var(--surface-1); width: fit-content; max-width: 100%; }
+.section-tabs .eyebrow { padding: 0 10px 0 8px; color: var(--accent); }
+.section-tabs button { border: 0; background: none; color: var(--text-secondary); font: inherit; font-weight: 550; padding: 8px 14px; border-radius: 12px; cursor: pointer; }
+.section-tabs button:hover { background: var(--surface-2); color: var(--text-primary); }
+.section-tabs button.on { background: var(--accent); color: var(--accent-ink); }
+@media (max-width: 700px) {
+  .section-tabs { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
+  .section-tabs::-webkit-scrollbar { display: none; }
+  .section-tabs button { flex: none; padding: 8px 12px; }
+  .section-tabs .eyebrow { display: none; }
+}

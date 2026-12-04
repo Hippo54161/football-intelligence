@@ -203,7 +203,7 @@ def analyse(unit: Unit) -> dict:
                  "issues": [], "columns": [], "rows": None, "detail": ""}
     if ext in VIDEO_EXT:
         out.update(category="video", importable=True,
-                   detail="Vidéo : stockée et rattachable aux joueurs ; analyse automatique optionnelle (Assistant IA).")
+                   detail="Vidéo : stockée et rattachable aux joueurs ; analyse automatique optionnelle (Vidéo → Analyse par Claude).")
         return out
     if ext in GPS_NATIVE_EXT:
         out.update(category="gps", importable=True, detail="Trace GPS native : distance, vitesses et sprints calculés à l'import.")

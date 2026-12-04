@@ -29,7 +29,7 @@ export default function MatchCenter() {
   return (
     <div className="grid">
       {!list ? <Card span={3}><div className="loading">…</div></Card> : !list.length
-        ? <Card title="Match Center" span={3}><Empty>Aucun match avec événements localisés. Importez des matchs StatsBomb (Assistant IA), des fichiers d'événements (Data Center) ou publiez un codage vidéo.</Empty></Card>
+        ? <Card title="Match Center" span={3}><Empty>Aucun match avec événements localisés. Importez des matchs StatsBomb (Données → Matchs StatsBomb), des fichiers d'événements (Données → Importer des fichiers) ou publiez un codage vidéo.</Empty></Card>
         : (
           <div className="mc-picker">
             <span className="eyebrow">Match Center</span>

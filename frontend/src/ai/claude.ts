@@ -19,7 +19,7 @@ export const hasKey = () => getAnthropicKey().length > 0
 
 function client(): Anthropic {
   const apiKey = getAnthropicKey()
-  if (!apiKey) throw new Error('Aucune clé API Anthropic : ajoutez-la dans « Assistant IA ».')
+  if (!apiKey) throw new Error('Aucune clé API Anthropic : ajoutez-la dans « Analyste IA → Clé Claude ».')
   // The key belongs to the person using this browser; requests go straight from the browser to Anthropic.
   return new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
 }
@@ -31,7 +31,7 @@ const usageOf = (u: { input_tokens: number; output_tokens: number }): Usage => (
 })
 
 export function friendlyError(e: unknown): string {
-  if (e instanceof Anthropic.AuthenticationError) return 'Clé API refusée : vérifiez-la dans « Assistant IA ».'
+  if (e instanceof Anthropic.AuthenticationError) return 'Clé API refusée : vérifiez-la dans « Analyste IA → Clé Claude ».'
   if (e instanceof Anthropic.PermissionDeniedError) return 'Cette clé n\'a pas accès au modèle demandé.'
   if (e instanceof Anthropic.RateLimitError) return 'Limite de requêtes atteinte : réessayez dans une minute.'
   if (e instanceof Anthropic.BadRequestError) return `Requête refusée par l'API : ${e.message}`

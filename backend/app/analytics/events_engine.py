@@ -561,7 +561,7 @@ def player_maps(db: Session, player_id: int, f: Filters) -> dict:
     evs = load_events(db, f, player_id=player_id)
     if not evs:
         return {"available": False, "reason": "Aucune donnée d'événements localisés pour ce joueur avec ces filtres. "
-                                              "Importez un fichier d'événements (minute, type, x, y…) dans le Data Center."}
+                                              "Importez un fichier d'événements (minute, type, x, y…) dans « Données »."}
     names = {p.id: p.name for p in db.scalars(select(Player))}
     match_ids = {e.match_id for e in evs if e.match_id}
     minutes, notes = minutes_in_scope(db, player_id, f, match_ids)

@@ -9,25 +9,33 @@ const SB = 'https://raw.githubusercontent.com/statsbomb/open-data/master/data'
 const ROLE_OF: Record<string, string> = { GK: 'GK', CB: 'CB', LB: 'FB', RB: 'FB', LWB: 'FB', RWB: 'FB', DM: 'DM', CM: 'CM', AM: 'AM', LW: 'W', RW: 'W', LM: 'W', RM: 'W', ST: 'ST', CF: 'ST', SS: 'ST' }
 const roleOf = (pos?: string | null) => (pos ? ROLE_OF[pos.split(/[,/ ]/)[0].toUpperCase()] : undefined)
 
-export default function AiPage() {
-  const [keyed, setKeyed] = useState(hasKey())
+/** Données → Matchs StatsBomb (free, no AI key). */
+export function StatsBombPage() {
+  return <div className="grid"><StatsBombUpdater /></div>
+}
+
+/** Analyste IA → Clé Claude: optional paid key, what it unlocks. */
+export function ClaudePage() {
   return (
     <div className="grid">
-      <ApiKey onChange={setKeyed} />
-      <Card title="Ce que fait l'assistant" span={2}>
+      <ApiKey onChange={() => undefined} />
+      <Card title="À quoi sert la clé Claude" span={2} sub="Tout le reste de l'application fonctionne sans elle, gratuitement.">
         <ul className="limits">
-          <li><b>Mise à jour des statistiques</b> : importe de vraies données d'événements StatsBomb Open Data (gratuit, sans clé IA).</li>
-          <li><b>Analyse vidéo</b> : Claude décrit des images extraites de vos vidéos (actions horodatées à valider, compétences observables).</li>
-          <li><b>Compétences non évaluables par les statistiques</b> (appels, placement, jeu dos au but, couverture…) : estimées à partir de la vidéo, affichées à part de la note statistique.</li>
-          <li><b>Rapport rédigé</b> : onglet « Scouting Report » d'un joueur.</li>
+          <li><b>Analyse vidéo par Claude</b> (Vidéo → Analyse par Claude) : description d'images extraites de vos vidéos, actions horodatées à valider.</li>
+          <li><b>Compétences non mesurables par les statistiques</b> (appels, placement, jeu dos au but…) : estimées à partir de la vidéo, affichées à part de la note.</li>
+          <li><b>Rapport rédigé</b> : onglet « Scouting Report » d'une fiche joueur.</li>
         </ul>
-        <p className="small warn">Seule la mise à jour StatsBomb est gratuite. Les fonctions Claude (vidéo, rapport rédigé) sont optionnelles et facturées à l'usage par Anthropic sur votre clé ; l'analyse gratuite et locale se trouve dans « AI Football Analyst ».</p>
-        <p className="muted small">L'IA ne voit que ce que vous lui envoyez (images et faits calculés). Tout résultat IA est étiqueté « IA » et peut être validé ou rejeté.</p>
+        <p className="small warn">Facturé à l'usage par Anthropic sur votre clé. La clé est enregistrée en clair dans ce navigateur : ne l'utilisez pas sur un ordinateur partagé.</p>
+        <p className="muted small">Claude ne voit que ce que vous lui envoyez (images et faits calculés). Tout résultat IA est étiqueté « IA » et peut être validé ou rejeté.</p>
       </Card>
-      <StatsBombUpdater />
-      <VideoAnalysis keyed={keyed} />
     </div>
   )
+}
+
+/** Vidéo → Analyse par Claude. */
+export function VideoAiPage() {
+  const [keyed] = useState(hasKey())
+  return <div className="grid"><VideoAnalysis keyed={keyed} /></div>
 }
 
 function ApiKey({ onChange }: { onChange: (k: boolean) => void }) {
@@ -144,8 +152,8 @@ function VideoAnalysis({ keyed }: { keyed: boolean }) {
   }
   return (
     <Card title="Analyse vidéo par IA" span={3}>
-      {!keyed && <div className="warn small">Ajoutez votre clé API Claude ci-dessus pour activer l'analyse vidéo.</div>}
-      {!videos.length ? <Empty>Importez d'abord une vidéo (MP4, MOV, WebM) dans le Data Center.</Empty> : <>
+      {!keyed && <div className="warn small">Ajoutez votre clé Claude dans « Analyste IA → Clé Claude » pour activer l'analyse vidéo.</div>}
+      {!videos.length ? <Empty>Importez d'abord une vidéo (MP4, MOV, WebM) dans « Données → Importer des fichiers ».</Empty> : <>
         <div className="form-col">
           <label>Vidéo<select id="v-video" value={f.video ?? ''} onChange={(e) => setF({ ...f, video: e.target.value })}><option value="">—</option>{videos.map((v) => <option key={v.id} value={v.id}>{v.title}</option>)}</select></label>
           <label>Joueur ciblé<select id="v-player" value={f.player ?? ''} onChange={(e) => setF({ ...f, player: e.target.value })}><option value="">Aucun (analyse collective)</option>{players.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.position ?? '?'})</option>)}</select></label>

@@ -134,13 +134,13 @@ export async function execute(plan: Plan, names: Map<number, string>, clubNames:
     case 'physical_player': {
       const a = await api.get(`/players/${pid}/analysis`)
       const ph = a.physical
-      if (!ph?.available) { r = { blocks: [{ kind: 'missing', title: 'Physique', text: ph?.reason ?? 'Aucune donnée GPS pour ce joueur. Importez des fichiers GPS dans le Data Center.' }], confidence: confidence(0, 'séance') }; break }
+      if (!ph?.available) { r = { blocks: [{ kind: 'missing', title: 'Physique', text: ph?.reason ?? 'Aucune donnée GPS pour ce joueur. Importez des fichiers GPS dans « Données ».' }], confidence: confidence(0, 'séance') }; break }
       const s = ph.sessions.filter((x: Any) => x.total_distance_m)
       r = { blocks: [{ kind: 'line', title: `${pname} — distance totale par séance (m)`, data: s, x: 'date', y: 'total_distance_m', name: 'Distance (m)' },
         { kind: 'table', title: 'Moyennes par type de séance', columns: ['Type', 'Séances', 'Distance (m)', 'HSR (m)', 'Vmax (km/h)', 'Sprints'],
           rows: Object.entries(ph.averages_by_type).map(([k, v]: [string, Any]) => [k, v.sessions, fmt(v.total_distance_m, 0), fmt(v.hsr_distance_m, 0), fmt(v.max_speed_kmh, 1), fmt(v.sprints, 1)]) }],
         facts: [`${ph.sessions_count} séances GPS ; vitesse max mesurée ${fmt(ph.top_speed_kmh, 1)} km/h.`, ...Object.entries(ph.averages_by_type).map(([k, v]: [string, Any]) => `${k} : ${fmt(v.total_distance_m, 0)} m en moyenne sur ${v.sessions} séances.`)],
-        sources: ['Fichiers GPS importés'], limits: ['Valeurs mesurées par les capteurs ; seuils de vitesse configurables dans le Data Center.'], confidence: confidence(ph.sessions_count, 'séances') }
+        sources: ['Fichiers GPS importés'], limits: ['Valeurs mesurées par les capteurs ; seuils de vitesse configurables dans « Données ».'], confidence: confidence(ph.sessions_count, 'séances') }
       break
     }
 

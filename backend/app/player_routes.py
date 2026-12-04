@@ -505,7 +505,7 @@ SOURCES = [
      "access": "Fichiers JSON publics sur GitHub, intégration automatisée autorisée", "integrated": True,
      "limits": "Compétitions et saisons choisies par StatsBomb ; pas de saison en cours",
      "data": "Événements localisés, xG, compositions, résultats"},
-    {"id": "user_files", "name": "Vos fichiers", "url": None, "license": "Les vôtres", "access": "Import manuel (Data Center)",
+    {"id": "user_files", "name": "Vos fichiers", "url": None, "license": "Les vôtres", "access": "Import manuel (Données)",
      "integrated": True, "limits": "—", "data": "Stats, événements, GPS (Catapult, STATSports, Polar, GPX, TCX, FIT…), vidéos"},
     {"id": "fbref", "name": "FBref", "url": "https://fbref.com", "license": "Conditions Sports Reference",
      "access": "Pas d'API ; le scraping automatisé est restreint par leurs conditions : import manuel de tableaux exportés uniquement",

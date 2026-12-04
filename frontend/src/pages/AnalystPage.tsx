@@ -60,10 +60,10 @@ export default function AnalystPage() {
 
   return (
     <div className="grid">
-      <Card title="AI Football Analyst" span={2}>
+      <Card title="Analyste IA" span={2}>
         <p className="small muted">Posez une question en français. Elle est convertie en opérations analytiques sur vos données importées ; chaque chiffre provient du moteur de calcul, jamais du modèle de langage.</p>
         <div className="chat">
-          {!turns.length && <Empty>{players.length ? 'Aucune question pour l’instant.' : 'Aucune donnée importée : importez des fichiers ou des matchs StatsBomb (Assistant IA) pour commencer.'}</Empty>}
+          {!turns.length && <Empty>{players.length ? 'Aucune question pour l’instant.' : 'Aucune donnée importée : importez des fichiers ou des matchs StatsBomb (Données → Matchs StatsBomb) pour commencer.'}</Empty>}
           {turns.map((t, i) => <TurnView key={i} t={t} />)}
           <div ref={end} />
         </div>
@@ -74,7 +74,6 @@ export default function AnalystPage() {
         {!!suggestions.length && <div className="chips" style={{ marginTop: 8 }}>{suggestions.map((s) => <button key={s} className="chip" onClick={() => ask(s)}>{s}</button>)}</div>}
       </Card>
       <ModelCard status={llm} setStatus={setLlm} />
-      <SourcesCard />
     </div>
   )
 }
@@ -197,6 +196,10 @@ function ModelCard({ status, setStatus }: { status: LlmStatus; setStatus: (s: Ll
       <p className="small muted">Les poids sont téléchargés une fois depuis Hugging Face (dépôt mlc-ai) puis mis en cache par le navigateur. Le modèle tourne sur votre machine : aucune donnée n’est envoyée à un service externe. Modèles Qwen2.5 0.5B / 1.5B / 7B Instruct (Apache-2.0) ; moteur WebLLM (Apache-2.0).</p>
     </Card>
   )
+}
+
+export function SourcesPage() {
+  return <div className="grid"><SourcesCard /></div>
 }
 
 function SourcesCard() {
