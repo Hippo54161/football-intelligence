@@ -82,6 +82,9 @@ function Icon({ d }: { d: string }) {
 export default function App() {
   const fromHash = (): Tab => (TABS.some((t) => t.id === location.hash.slice(1)) ? (location.hash.slice(1) as Tab) : 'home')
   const [tab, setTab] = useState<Tab>(fromHash)
+  // Once opened, the detection page stays mounted (hidden) so a running analysis survives tab changes.
+  const [visionOpened, setVisionOpened] = useState(false)
+  useEffect(() => { if (tab === 'vision') setVisionOpened(true) }, [tab])
   const [clubId, setClubId] = useState<number | null>(null)
   const [playerId, setPlayerId] = useState<number | null>(null)
   const [open, setOpen] = useState(false)
@@ -123,7 +126,7 @@ export default function App() {
         {tab === 'scouting' && <ScoutingPage openPlayer={openPlayer} />}
         {tab === 'data' && <DataCenter />}
         {tab === 'coding' && <VideoCoding />}
-        {tab === 'vision' && <VisionPage />}
+        {(visionOpened || tab === 'vision') && <div hidden={tab !== 'vision'}><VisionPage /></div>}
         {tab === 'analyst' && <AnalystPage />}
         {tab === 'ai' && <AiPage />}
       </main>

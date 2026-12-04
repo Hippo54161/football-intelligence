@@ -105,3 +105,12 @@ def test_deleting_a_video_file_removes_its_video_record():
     out = c.delete(f"/api/files/{r['file_id']}").json()
     assert out["rows_removed"].get("video_assets") == 1
     assert not any(v["id"] == vid for v in c.get("/api/videos").json())
+
+
+def test_local_video_reference_accepts_vision_results():
+    a = c.post("/api/videos/local", json={"title": "match_local.mp4", "size_bytes": 123, "duration_s": 60}).json()
+    assert c.post("/api/videos/local", json={"title": "match_local.mp4", "size_bytes": 123}).json() == {"id": a["id"], "existing": True}
+    body = {"model": "yolox_tiny", "backend": "webgpu", "from_s": 0, "to_s": 60, "fps": 2, "frames": 121, "ms_per_frame": 40,
+            "calibrated": False, "tracks": [{"id": 1, "team": 0, "seconds": 30}]}
+    assert c.put(f"/api/videos/{a['id']}/vision", json=body).json()["saved"]
+    assert c.get(f"/api/videos/{a['id']}/vision").json()["frames"] == 121

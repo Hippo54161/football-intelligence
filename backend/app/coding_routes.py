@@ -373,12 +373,33 @@ class VisionSummary(BaseModel):
     tracks: list[dict] = []
     heat: dict = {}
     ball_detections: int = 0
+    tracks_total: int = 0
+    timeline: list[dict] = []
+
+
+class LocalVideo(BaseModel):
+    title: str = Field(min_length=1)
+    size_bytes: int | None = None
+    duration_s: float | None = None
+
+
+@router.post("/videos/local")
+def register_local_video(body: LocalVideo, db: Session = Depends(get_db)):
+    """A video analysed from the user's disk without being copied into the app: only its reference is kept."""
+    for v in db.scalars(select(VideoAsset).where(VideoAsset.title == body.title)):
+        if (v.meta or {}).get("local_file") and (v.meta or {}).get("size_bytes") == body.size_bytes:
+            return {"id": v.id, "existing": True}
+    v = VideoAsset(title=body.title, status="local_file", status_detail="Fichier analysé depuis l'ordinateur, non copié dans l'application.",
+                   meta={"local_file": True, "size_bytes": body.size_bytes, "duration_s": body.duration_s})
+    db.add(v)
+    db.commit()
+    return {"id": v.id, "existing": False}
 
 
 @router.put("/videos/{vid}/vision")
 def put_vision(vid: int, body: VisionSummary, db: Session = Depends(get_db)):
     v = _video(db, vid)
-    if not v.stored_path:
+    if not v.stored_path and not (v.meta or {}).get("local_file"):
         raise HTTPException(400, "La détection automatique ne s'applique qu'aux fichiers vidéo importés")
     if len(body.tracks) > 2000:
         raise HTTPException(400, "Trop de pistes : réduisez la plage analysée")

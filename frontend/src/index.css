@@ -404,3 +404,5 @@ kbd { display: inline-block; margin-left: 6px; padding: 0 5px; font: 600 10.5px/
 .vision-preview[width="0"], .vision-preview:not([width]) { display: none; }
 .vision-calib { width: 100%; height: auto; display: block; border-radius: 10px; cursor: crosshair; }
 .track-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 140px); gap: 8px; align-items: center; }
+.file-btn { position: relative; overflow: hidden; }
+.file-btn input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
