@@ -21,17 +21,17 @@ export function PhysicalPerformance({ p }: { p: Any }) {
         <Stat label="Sprints / match" value={fmt(avg.match?.sprints, 1)} sub={`RHIE ${fmt(avg.match?.rhie_bouts, 1)}`} />
         <Stat label="Disponibilité" value={`${p.availability.sessions_last_28d} séances`} sub="sur 28 jours" />
       </div></Card>
-      <Card title="1 · Distance parcourue par match"><SeriesLine data={matches} x="date" y="total_distance_m" name="Distance (m)" height={200} /></Card>
-      <Card title="2 · Vitesse maximale par match"><SeriesLine data={matches} x="date" y="max_speed_kmh" name="Vmax (km/h)" height={200} /></Card>
-      <Card title="3 · Nombre de sprints"><SeriesLine data={matches} x="date" y="sprints" name="Sprints" height={200} /></Card>
-      <Card title="4 · Accélérations et décélérations par match" span={2}>
+      <Card title="1 · Distance parcourue par match" sub="Kilomètres parcourus à chaque match, d'après le GPS."><SeriesLine data={matches} x="date" y="total_distance_m" name="Distance (m)" height={200} /></Card>
+      <Card title="2 · Vitesse maximale par match" sub="Pointe de vitesse atteinte à chaque match."><SeriesLine data={matches} x="date" y="max_speed_kmh" name="Vmax (km/h)" height={200} /></Card>
+      <Card title="3 · Nombre de sprints" sub="Efforts au-dessus du seuil de sprint, match par match."><SeriesLine data={matches} x="date" y="sprints" name="Sprints" height={200} /></Card>
+      <Card title="4 · Accélérations et décélérations par match" sub="Changements de rythme intenses : ils fatiguent autant que la distance." span={2}>
         <GroupedBars data={matches.map((s: Any) => ({ label: s.date?.slice(5), acc: s.accelerations, dec: s.decelerations }))} keys={[{ key: 'acc', name: 'Accélérations' }, { key: 'dec', name: 'Décélérations' }]} />
       </Card>
-      <Card title="7 · Entraînement vs compétition"><GroupedBars data={cmp} keys={[{ key: 'match', name: 'Match (moy.)' }, { key: 'training', name: 'Entraînement (moy.)' }]} /></Card>
-      <Card title={`5 · Évolution de la charge — ACWR (${p.load.metric})`} span={2}>
+      <Card title="7 · Entraînement vs compétition" sub="La charge à l'entraînement prépare-t-elle à l'intensité des matchs ?"><GroupedBars data={cmp} keys={[{ key: 'match', name: 'Match (moy.)' }, { key: 'training', name: 'Entraînement (moy.)' }]} /></Card>
+      <Card title={`5 · Évolution de la charge — ACWR (${p.load.metric})`} sub="Charge des 7 derniers jours rapportée aux 28 derniers ; entre 0,8 et 1,3 = zone habituelle, au-delà = hausse brutale." span={2}>
         {p.load.available ? <AcwrChart daily={p.load.daily} /> : <Empty>Indisponible</Empty>}<div className="muted small">{p.load.limits}</div>
       </Card>
-      <Card title={`Variations inhabituelles (${p.anomalies.length})`}>
+      <Card title={`Variations inhabituelles (${p.anomalies.length})`} sub="Séances nettement au-dessus ou en dessous des habitudes du joueur.">
         <ul className="alerts">{p.anomalies.slice(-8).reverse().map((a: Any, i: number) => (
           <li key={i}><span className={`badge ${a.direction === 'hausse' ? 's-partial' : 's-failed'}`}>{a.direction}</span> {a.date} · {a.session_label} — {a.message}</li>))}</ul>
         <div className="muted small">{p.disclaimer}</div>
@@ -55,13 +55,13 @@ export function GpsTracking({ p, playerId, clubId }: { p: Any; playerId: number;
           {sess && <span className="muted small">{fmt(sess.sample_rate_hz)} Hz · {sess.available_variables.join(', ')}</span>}
         </div></Card>
         {sess && <>
-          <Card title="Courbe de vitesse" span={2}><SpeedCurve display={sess.display} /></Card>
-          <Card title="Trajectoire GPS"><Track display={sess.display} /><div className="muted small">{sess.metrics.notes?.join(' · ')}</div></Card>
-          <Card title="6 · Répartition de l'intensité (zones de vitesse)">{sess.metrics.speed_zones ? <ZoneBars zones={sess.metrics.speed_zones} /> : <Empty>—</Empty>}</Card>
+          <Card title="Courbe de vitesse" sub="Vitesse du joueur seconde par seconde pendant la séance." span={2}><SpeedCurve display={sess.display} /></Card>
+          <Card title="Trajectoire GPS" sub="Tracé des déplacements pendant la séance."><Track display={sess.display} /><div className="muted small">{sess.metrics.notes?.join(' · ')}</div></Card>
+          <Card title="6 · Répartition de l'intensité (zones de vitesse)" sub="Part de la distance parcourue dans chaque zone de vitesse, de la marche au sprint.">{sess.metrics.speed_zones ? <ZoneBars zones={sess.metrics.speed_zones} /> : <Empty>—</Empty>}</Card>
           <Card title={`Distance par période (${sess.metrics.period_basis ?? ''})`}>
             <GroupedBars data={(sess.metrics.periods ?? []).map((x: Any) => ({ label: x.label, d: x.distance_m }))} keys={[{ key: 'd', name: 'Distance (m)' }]} />
           </Card>
-          <Card title="Indicateurs de la séance"><div className="small">
+          <Card title="Indicateurs de la séance" sub="Chiffres clés de la séance sélectionnée."><div className="small">
             {fmt(sess.metrics.total_distance_m, 0)} m · {fmt(sess.metrics.distance_per_min, 0)} m/min · Vmax {fmt(sess.metrics.max_speed_kmh, 1)} km/h · moy. {fmt(sess.metrics.avg_speed_kmh, 1)} km/h<br />
             {fmt(sess.metrics.sprints)} sprints ({fmt(sess.metrics.sprint_distance_m, 0)} m) · HSR {fmt(sess.metrics.hsr_distance_m, 0)} m · {fmt(sess.metrics.accelerations)} acc. / {fmt(sess.metrics.decelerations)} déc. · RHIE {fmt(sess.metrics.rhie_bouts)}<br />
             PlayerLoad {fmt(sess.metrics.player_load)} {sess.metrics.player_load_note ? `(${sess.metrics.player_load_note})` : `· ${fmt(sess.metrics.player_load_per_min)} /min`}<br />
@@ -82,7 +82,7 @@ function Fusion({ playerId, clubId }: { playerId: number; clubId: number | null 
   useEffect(() => { if (clubId) api.get(`/matches?club_id=${clubId}`).then(setMatches) }, [clubId])
   useEffect(() => { if (mid) api.get(`/fusion/player?player_id=${playerId}&match_id=${mid}`).then(setF) }, [mid, playerId])
   return (
-    <Card title="Synchronisation GPS × événements × vidéo (par match)" span={3}>
+    <Card title="Synchronisation GPS × événements × vidéo (par match)" sub="Relie l'effort physique aux actions de match et aux séquences vidéo, sur la même chronologie." span={3}>
       <select value={mid} onChange={(e) => setMid(+e.target.value)}><option value="">Choisir un match…</option>
         {matches.map((m) => <option key={m.id} value={m.id}>{m.date} · {m.home} {m.score ?? ''} {m.away}</option>)}</select>
       {f && <div className="grid inner" style={{ marginTop: 12 }}>

@@ -25,7 +25,7 @@ export default function ScoutingPage({ openPlayer }: { openPlayer: (id: number) 
 
   return (
     <div className="grid">
-      <Card title="Critères de recrutement">
+      <Card title="Critères de recrutement" sub="Définissez le poste, l'âge, le temps de jeu et les qualités recherchées.">
         <div className="form-col">
           <label>Poste<select value={group} onChange={(e) => { setGroup(e.target.value); setWeights(PRESETS[e.target.value]) }}>
             <option value="FW">Attaquant</option><option value="MF">Milieu</option><option value="DF">Défenseur</option><option value="GK">Gardien</option></select></label>
@@ -48,7 +48,7 @@ export default function ScoutingPage({ openPlayer }: { openPlayer: (id: number) 
         </select>
         <div className="actions"><button className="btn" onClick={run} disabled={!Object.keys(weights).length}>Rechercher</button></div>
       </Card>
-      <Card title="Shortlist argumentée" span={2}>
+      <Card title="Shortlist argumentée" sub="Joueurs qui répondent le mieux aux critères, classés, avec les raisons du classement." span={2}>
         {!res ? <Empty>Définissez les critères puis lancez la recherche.</Empty> : <>
           {res.notes.map((n: string) => <div key={n} className="warn small">ⓘ {n}</div>)}
           <div className="muted small">{res.method} Saison {res.season}, {res.pool_size} joueurs éligibles.</div>
@@ -68,7 +68,7 @@ export default function ScoutingPage({ openPlayer }: { openPlayer: (id: number) 
           <div className="actions"><button className="btn ghost" disabled={sel.length < 2} onClick={async () => setCmp(await api.get(`/compare/players?ids=${sel.join(',')}&min_minutes=${crit.min_minutes}`))}>Comparer la sélection ({sel.length})</button></div>
         </>}
       </Card>
-      {cmp && <Card title="Comparaison individuelle (percentiles par 90 min)" span={3}>
+      {cmp && <Card title="Comparaison individuelle (percentiles par 90 min)" sub="Où se situe chaque joueur par rapport à ceux du même poste (100 = le meilleur), ramené à 90 minutes." span={3}>
         {cmp.note && <div className="warn small">{cmp.note}</div>}
         <table className="tbl">
           <thead><tr><th>Indicateur</th>{cmp.players.map((p: Any) => <th key={p.player_id}>{p.name}<div className="muted small">{p.club} · {fmt(p.minutes)} min</div></th>)}</tr></thead>
@@ -99,7 +99,7 @@ function TacticalFit({ openPlayer }: { openPlayer: (id: number) => void }) {
   const run = async () => setRes(await api.post('/scouting/fit', req))
   return (
     <>
-      <Card title="Adéquation à un besoin tactique du club">
+      <Card title="Adéquation à un besoin tactique du club" sub="Choisissez un club et un rôle : l'application cherche les profils qui comblent ce besoin.">
         <div className="form-col">
           <label>Club<select value={req.club_id ?? ''} onChange={(e) => setReq({ ...req, club_id: +e.target.value })}><option value="">—</option>{clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
           <label>Rôle recherché<select value={req.role} onChange={(e) => setReq({ ...req, role: e.target.value, priorities: {} })}>{Object.entries(roles).map(([k, v]: Any) => <option key={k} value={k}>{v.label}</option>)}</select></label>
@@ -113,7 +113,7 @@ function TacticalFit({ openPlayer }: { openPlayer: (id: number) => void }) {
             await downloadApi(`/exports/scouting?format=${f}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) })
           }}>{f.toUpperCase()}</button>)}</div>
       </Card>
-      <Card title={res ? `Candidats — ${res.role_label} pour ${res.club}` : 'Candidats'} span={2}>
+      <Card title={res ? `Candidats — ${res.role_label} pour ${res.club}` : 'Candidats'} sub="Profils classés selon leur adéquation au rôle et au style du club." span={2}>
         {!res ? <Empty>Choisissez un club, un rôle et des priorités.</Empty> : <>
           <div className="small">Niveau actuel du club au poste ({res.current_players} joueur(s)) : {Object.entries(res.current_level).map(([k, v]) => `${k} ${fmt(v as number, 0)}`).join(' · ')}</div>
           <table className="tbl"><thead><tr><th>Joueur</th><th>Club</th><th className="num">Âge</th><th>Adéquation</th>{Object.keys(res.priorities).map((c) => <th key={c} className="num">{c}</th>)}</tr></thead>
@@ -122,7 +122,7 @@ function TacticalFit({ openPlayer }: { openPlayer: (id: number) => void }) {
               {Object.keys(res.priorities).map((c) => <td key={c} className="num">{fmt(x.competences[c], 0)}{x.gain_vs_current[c] != null && <div className={`small ${x.gain_vs_current[c] > 0 ? 'good-t' : 'bad-t'}`}>{x.gain_vs_current[c] > 0 ? '+' : ''}{x.gain_vs_current[c]}</div>}</td>)}</tr>)}</tbody></table>
           <div className="muted small">{res.method}</div>{res.limits.map((l: string) => <div key={l} className="warn small">ⓘ {l}</div>)}</>}
       </Card>
-      <Card title="Profils proches d'un joueur de référence" span={3}>
+      <Card title="Profils proches d'un joueur de référence" sub="Joueurs dont les statistiques ressemblent le plus à celles du joueur choisi." span={3}>
         <div className="toolbar"><input placeholder="Joueur de référence…" value={refQ} onChange={(e) => setRefQ(e.target.value)} />
           {refList.slice(0, 6).map((p) => <button key={p.id} className="btn ghost sm" onClick={async () => { setRefQ(''); setRef(await api.get(`/scouting/reference/${p.id}`)) }}>{p.name}</button>)}</div>
         {ref && (ref.results?.length ? <><div className="small">Référence : <b>{ref.reference}</b> · indicateurs : {ref.features.length}</div>

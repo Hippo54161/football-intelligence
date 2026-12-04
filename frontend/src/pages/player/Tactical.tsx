@@ -68,7 +68,7 @@ export default function Tactical({ playerId, f, setF }: { playerId: number; f: M
             {view === 'influence' && (m.influence.available ? <InfluenceView data={m.influence} /> : <Empty>{m.influence.reason}</Empty>)}
             {m.notes.map((n: string) => <div key={n} className="warn small">ⓘ {n}</div>)}
           </Card>
-          <Card title="Synthèse de la sélection"><Summary view={view} m={m} /></Card>
+          <Card title="Synthèse de la sélection" sub="Résumé chiffré des actions affichées sur la carte."><Summary view={view} m={m} /></Card>
         </div>
       )}
     </div>

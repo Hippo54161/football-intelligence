@@ -126,7 +126,7 @@ function Overview({ r, rt, openClip }: { r: Any; rt: Any; openClip: (k: string) 
           {r.physical.available && tile('Distance / match', r.physical.averages_by_type?.match?.total_distance_m != null ? Math.round(r.physical.averages_by_type.match.total_distance_m) : null, 'm (GPS)')}
         </div>
       </Card>
-      <Card title="Informations générales">
+      <Card title="Informations générales" sub="Identité et profil du joueur, tels qu'ils figurent dans les données importées.">
         <table className="tbl"><tbody>
           {[['Âge', id.age != null ? `${id.age} ans` : null], ['Date de naissance', id.birth_date], ['Nationalité', id.nationality], ['Club actuel', id.club],
             ['Poste principal', id.position], ['Postes secondaires', id.secondary_positions], ['Pied fort', id.foot], ['Taille', id.height_cm ? `${id.height_cm} cm` : null],
@@ -134,12 +134,12 @@ function Overview({ r, rt, openClip }: { r: Any; rt: Any; openClip: (k: string) 
             .map(([k, v]) => <tr key={k as string}><td className="muted">{k}</td><td>{v ?? <span className="missing">non renseigné</span>}</td></tr>)}
         </tbody></table>
       </Card>
-      <Card title="Historique des clubs (données importées)">
+      <Card title="Historique des clubs (données importées)" sub="Clubs où le joueur apparaît dans les données ; ce n'est pas forcément toute sa carrière.">
         {id.club_history?.length ? <ul className="timeline-list">{id.club_history.map((h: Any, i: number) => <li key={i}><b>{h.club}</b> <span className="muted small">{h.from} → {h.to}</span></li>)}</ul>
           : <Empty>Aucun historique dans les fichiers importés.</Empty>}
         <div className="muted small">Construit uniquement à partir des lignes importées ; ce n'est pas une carrière complète.</div>
       </Card>
-      <Card title="Fiabilité de la fiche">
+      <Card title="Fiabilité de la fiche" sub="Confiance accordée à cette fiche selon le volume, la cohérence et la source des données.">
         <Confidence c={r.confidence} />
         {prov && <div className="prov">
           <div className="small">Statistiques : {prov.statistics.matches} matchs · {fmt(prov.statistics.minutes)} min · complétude {prov.statistics.completeness_pct} %
@@ -159,7 +159,7 @@ function Technical({ r, rt, playerId }: { r: Any; rt: Any; playerId: number }) {
   const radar = comps.filter((c: Any) => c.score != null).map((c: Any) => ({ c: c.competence, s: c.score }))
   return (
     <div className="grid">
-      <Card title={`Radar de compétences — ${rt?.role_label ?? ''}`}>
+      <Card title={`Radar de compétences — ${rt?.role_label ?? ''}`} sub="Note de chaque compétence par rapport aux joueurs du même poste ; plus la forme est grande, meilleur est le joueur.">
         {radar.length >= 3 ? <ResponsiveContainer width="100%" height={300}><RadarChart data={radar} outerRadius="62%" margin={{ left: 36, right: 36 }}>
           <PolarGrid stroke="var(--grid)" /><PolarAngleAxis dataKey="c" tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} />
           <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
@@ -169,7 +169,7 @@ function Technical({ r, rt, playerId }: { r: Any; rt: Any; playerId: number }) {
         {rt?.warning && <div className="warn small">⚠ {rt.warning}</div>}
         <div className="muted small">Groupe de référence : {rt?.pool_basis} · n = {rt?.pool_size} · ≥ {rt?.min_minutes} min. {rt?.minutes_note}</div>
       </Card>
-      <Card title="Notes par compétence" span={2}>
+      <Card title="Notes par compétence" sub="Détail des notes du radar, avec les statistiques qui les composent." span={2}>
         <div className="comp-grid">{comps.map((c: Any) => (
           <div key={c.competence} className={`comp ${c.score == null ? 'na' : ''}`}>
             <div className="comp-h"><span>{c.competence}</span><b>{c.score ?? 'n/é'}</b></div>
@@ -179,14 +179,14 @@ function Technical({ r, rt, playerId }: { r: Any; rt: Any; playerId: number }) {
             {c.ai_estimate && <div className="small ai-est" title={c.ai_estimate.note}><span className="dc dc-ai_generated">IA vidéo</span> {c.ai_estimate.score}/100 · {c.ai_estimate.observations} situation(s)</div>}
           </div>))}</div>
       </Card>
-      <Card title="Profil percentile (par 90 minutes, même poste)" span={3}>
+      <Card title="Profil percentile (par 90 minutes, même poste)" sub="Chaque part = un indicateur ; plus elle est longue, mieux le joueur se classe face à son poste (100 = le meilleur)." span={3}>
         <Pizza metrics={r.statistical_profile ?? []} />
         <p className="small muted">Comparé aux joueurs du même groupe de postes ayant au moins {r.comparison?.min_minutes ?? 450} minutes ({r.comparison?.pool_size ?? 0} joueurs) dans les données importées : ce ne sont pas des percentiles de championnat complet si seuls quelques matchs sont importés.</p>
       </Card>
-      <Card title="Indicateurs techniques (statistiques)"><MetricTable rows={r.technical.metrics} /><div className="muted small">{r.technical.note}</div></Card>
-      <Card title="Analyse offensive" ><MetricTable rows={r.offense.metrics.slice(0, 14)} /><Claims items={r.offense.claims} /></Card>
-      <Card title="Analyse défensive"><MetricTable rows={r.defense.metrics} /></Card>
-      <Card title="Indicateurs avancés (données d'événements)" span={3}>
+      <Card title="Indicateurs techniques (statistiques)" sub="Valeurs sur la saison et classement en percentile parmi les joueurs du même poste."><MetricTable rows={r.technical.metrics} /><div className="muted small">{r.technical.note}</div></Card>
+      <Card title="Analyse offensive" sub="Ce que le joueur produit vers le but : tirs, xG, passes clés, dribbles." ><MetricTable rows={r.offense.metrics.slice(0, 14)} /><Claims items={r.offense.claims} /></Card>
+      <Card title="Analyse défensive" sub="Ce que le joueur apporte sans ballon : duels, tacles, interceptions, récupérations."><MetricTable rows={r.defense.metrics} /></Card>
+      <Card title="Indicateurs avancés (données d'événements)" sub="Indicateurs calculés à partir de chaque action localisée : progression, menace créée (xT), zones." span={3}>
         {!m ? <div className="loading">…</div> : m.available ? <Advanced rows={m.advanced} /> : <Empty>{m.reason}</Empty>}
         <div className="muted small">Survolez ⓘ pour la définition, la méthode et les limites. Les indicateurs « Indisponible » nécessitent des données absentes (tracking, données 360, lien passe → tir).</div>
       </Card>
@@ -212,18 +212,18 @@ function Development({ playerId, rt }: { playerId: number; rt: Any }) {
   const run = () => api.get(`/players/${playerId}/compare-periods?${new URLSearchParams(per)}`).then(setCmp)
   return (
     <div className="grid">
-      <Card title="Timeline match par match" span={2} right={<select value={metric} onChange={(e) => setMetric(e.target.value)}>{keys.map((k) => <option key={k}>{k}</option>)}</select>}>
+      <Card title="Timeline match par match" sub="Évolution de l'indicateur choisi d'un match à l'autre." span={2} right={<select value={metric} onChange={(e) => setMetric(e.target.value)}>{keys.map((k) => <option key={k}>{k}</option>)}</select>}>
         <SeriesLine data={tl.matches} x="date" y={metric} name={metric} />
         <div className="small">{tl.position_changes.length ? <>Changements de poste : {tl.position_changes.map((c: Any) => <span key={c.date} className="pill">{c.date} : {c.from} → {c.to}{c.role_change ? ' (rôle)' : ''}</span>)}</> : 'Aucun changement de poste enregistré.'}</div>
         <div className="muted small">{tl.note}</div>
       </Card>
-      <Card title="Régularité et progression">
+      <Card title="Régularité et progression" sub="Le joueur est-il constant ? Sa tendance monte-t-elle ou baisse-t-elle sur la période ?">
         {rt?.regularity && <div className="dev-ind"><b>{rt.regularity.index ?? '—'}</b><span>Indice de régularité</span><div className="muted small">{rt.regularity.method ?? rt.regularity.reason}</div></div>}
         {rt?.progression && <div className="dev-ind"><b>{rt.progression.index ?? '—'}</b><span>Indice de progression</span>
           <div className="small">{rt.progression.verdict ?? rt.progression.reason}</div>
           {rt.progression.details?.map((d: Any) => <div key={d.metric} className="small muted">{d.metric} : {fmt(d.before_p90)} → {fmt(d.after_p90)} /90 · d={d.effect_size_d} · p={d.p_value}</div>)}</div>}
       </Card>
-      <Card title="Comparer deux périodes (avant / après)" span={2}>
+      <Card title="Comparer deux périodes (avant / après)" sub="Comparez deux périodes (avant et après une blessure, un changement de coach…)." span={2}>
         <div className="filterbar">
           <span className="small">A</span><input type="date" value={per.a_from} onChange={(e) => setPer({ ...per, a_from: e.target.value })} /><input type="date" value={per.a_to} onChange={(e) => setPer({ ...per, a_to: e.target.value })} />
           <span className="small">B</span><input type="date" value={per.b_from} onChange={(e) => setPer({ ...per, b_from: e.target.value })} /><input type="date" value={per.b_to} onChange={(e) => setPer({ ...per, b_to: e.target.value })} />
@@ -237,7 +237,7 @@ function Development({ playerId, rt }: { playerId: number; rt: Any }) {
               <td className="num">{fmt(x.p_value)}</td><td className="small">{x.verdict}</td></tr>)}</tbody></table>
           <div className="muted small">{cmp.method} {cmp.caution}</div></> : <Empty>{cmp.reason}</Empty>)}
       </Card>
-      <Card title="Par mois et par saison">
+      <Card title="Par mois et par saison" sub="Moyennes regroupées par mois et par saison.">
         <table className="tbl"><thead><tr><th>Mois</th><th className="num">M</th><th className="num">Min</th><th className="num">xG /90</th><th className="num">Buts /90</th></tr></thead>
           <tbody>{tl.monthly.map((m: Any) => <tr key={m.month}><td>{m.month}</td><td className="num">{m.matches}</td><td className="num">{fmt(m.minutes)}</td><td className="num">{fmt(m.xg_p90)}</td><td className="num">{fmt(m.goals_p90)}</td></tr>)}</tbody></table>
         {tl.seasons.map((s: Any) => <div key={s.season} className="small">Saison {s.season} : {s.matches} matchs, {fmt(s.minutes)} min</div>)}
@@ -255,7 +255,7 @@ function Report({ playerId, season }: { playerId: number; season: string }) {
   if (!rep) return <div className="loading">Rédaction du rapport…</div>
   return (
     <div className="grid">
-      <Card span={2} title={`Rapport individuel — ${rep.player}`} right={<DownloadButton className="btn ghost sm" path={`/exports/player-report/${playerId}?season=${season}`}>PDF</DownloadButton>}>
+      <Card span={2} title={`Rapport individuel — ${rep.player}`} sub="Rapport complet exportable, chaque phrase indique si c'est un fait, un calcul ou une interprétation." right={<DownloadButton className="btn ghost sm" path={`/exports/player-report/${playerId}?season=${season}`}>PDF</DownloadButton>}>
         <div className="muted small">{rep.writer_label}. Chaque affirmation est typée et accompagnée de sa preuve.</div>
         {Object.entries(rep.sections).map(([sec, items]: Any) => (
           <section key={sec} className="rep-sec"><h4>{sec}</h4>
@@ -266,7 +266,7 @@ function Report({ playerId, season }: { playerId: number; season: string }) {
               </li>))}</ul>
           </section>))}
       </Card>
-      <Card title="Rédaction par IA">
+      <Card title="Rédaction par IA" sub="Réécriture du rapport en langage naturel par Claude (optionnel, nécessite une clé payante).">
         <p className="small">Claude rédige un rapport professionnel à partir des seuls faits ci-contre. Les nombres absents des faits sont signalés. Nécessite votre clé API (Assistant IA).</p>
         <button className="btn" disabled={!hasKey() || busy} onClick={async () => { setBusy(true); setAi(null); try { setAi(await writeReport(rep)) } catch (e) { setAi({ error: friendlyError(e) }) } setBusy(false) }}>{busy ? 'Rédaction…' : 'Générer la version IA'}</button>
         {!hasKey() && <div className="warn small">Ajoutez votre clé API dans « Assistant IA ».</div>}

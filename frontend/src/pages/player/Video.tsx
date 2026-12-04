@@ -43,7 +43,7 @@ export default function VideoTab({ playerId, clubId, statKey, setStatKey }: { pl
   }
   return (
     <div className="grid">
-      <Card title="Bibliothèque de séquences" span={2} right={<span className="muted small">{clips.length} séquence(s)</span>}>
+      <Card title="Bibliothèque de séquences" sub="Séquences vidéo liées aux actions du joueur ; cliquez pour les revoir." span={2} right={<span className="muted small">{clips.length} séquence(s)</span>}>
         <div className="chips">
           <button className={`chip ${!statKey ? 'on' : ''}`} onClick={() => setStatKey('')}>Toutes</button>
           {Object.entries(STAT_LABEL).map(([k, l]) => <button key={k} className={`chip ${statKey === k ? 'on' : ''}`} onClick={() => setStatKey(k)}>{l}</button>)}
@@ -63,7 +63,7 @@ export default function VideoTab({ playerId, clubId, statKey, setStatKey }: { pl
                 <td style={{ whiteSpace: 'nowrap' }}><button className="btn ghost sm" onClick={() => play(c)}>▶</button> <button className="btn ghost sm" onClick={() => review(c, true)}>✓</button> <button className="btn ghost sm" onClick={() => review(c, false)}>✕</button></td>
               </tr>))}</tbody></table>)}
       </Card>
-      <Card title="Indexer une vidéo de match">
+      <Card title="Indexer une vidéo de match" sub="Associez une vidéo à un match pour retrouver chaque action du joueur.">
         <p className="muted small">Associez une vidéo importée à un match, indiquez à quelle seconde de la vidéo démarre chaque mi-temps : les actions du joueur sont découpées automatiquement à partir des événements (± 1-2 s), puis à valider.</p>
         <div className="form-col">
           <label>Vidéo<select value={form.video ?? ''} onChange={(e) => setForm({ ...form, video: e.target.value })}><option value="">—</option>{videos.map((v) => <option key={v.id} value={v.id}>{v.title} ({v.status})</option>)}</select></label>

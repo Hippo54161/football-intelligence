@@ -29,7 +29,7 @@ export default function CompareTab({ playerId, openPlayer }: { playerId: number;
   const radar = comps.map((c) => Object.fromEntries([['c', c], ...ps.map((p) => [p.name, p.rating.competences[c]])]))
   return (
     <div className="grid">
-      <Card span={3} title="Joueurs comparés (2 à 4)">
+      <Card span={3} title="Joueurs comparés (2 à 4)" sub="Choisissez de 2 à 4 joueurs à comparer sur la même saison.">
         <div className="toolbar">
           {ids.map((id, i) => <span key={id} className="pill" style={{ borderColor: COLORS[i] }}>{ps.find((p) => p.player_id === id)?.name ?? `#${id}`}
             {id !== playerId && <button onClick={() => setIds(ids.filter((x) => x !== id))}>×</button>}</span>)}
@@ -41,14 +41,14 @@ export default function CompareTab({ playerId, openPlayer }: { playerId: number;
       </Card>
       {ids.length < 2 && <Card span={3}><Empty>Ajoutez au moins un joueur à comparer.</Empty></Card>}
       {ps.length >= 2 && <>
-        <Card title="Radar des compétences communes">
+        <Card title="Radar des compétences communes" sub="Compétences notées pour tous les joueurs choisis ; chaque couleur est un joueur.">
           {radar.length >= 3 ? <ResponsiveContainer width="100%" height={300}><RadarChart data={radar} outerRadius="65%" margin={{ left: 30, right: 30 }}>
             <PolarGrid stroke="var(--grid)" /><PolarAngleAxis dataKey="c" tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} /><PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
             {ps.map((p, i) => <Radar key={p.player_id} name={p.name} dataKey={p.name} stroke={COLORS[i]} fill={COLORS[i]} fillOpacity={0.12} strokeWidth={2} isAnimationActive={false} />)}
             <Legend wrapperStyle={{ fontSize: 12 }} /><Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }} />
           </RadarChart></ResponsiveContainer> : <Empty>Moins de 3 compétences communes (rôles différents) : comparez les notes par poste ci-contre.</Empty>}
         </Card>
-        <Card title="Synthèse" span={2}>
+        <Card title="Synthèse" sub="Points forts de chaque joueur dans la comparaison." span={2}>
           <table className="tbl"><thead><tr><th /> {ps.map((p, i) => <th key={p.player_id} style={{ color: COLORS[i] }} className="click" onClick={() => openPlayer(p.player_id)}>{p.name}<div className="muted small">{p.club} · {p.role_label}</div></th>)}</tr></thead>
             <tbody>
               {[['Note globale /100', (p: Any) => p.rating.overall], ['Couverture des compétences', (p: Any) => p.rating.coverage != null ? `${p.rating.coverage} %` : null],
@@ -62,12 +62,12 @@ export default function CompareTab({ playerId, openPlayer }: { playerId: number;
               {Object.keys(ps[0].physical).map((k) => <tr key={k}><td>{P90_LABEL[k] ?? k}</td>{ps.map((p) => <td key={p.player_id} className="num">{fmt(p.physical[k])}</td>)}</tr>)}
             </tbody></table>
         </Card>
-        <Card title="Heatmaps (activité, saison)" span={3}>
+        <Card title="Heatmaps (activité, saison)" sub="Où chaque joueur agit sur le terrain au cours de la saison." span={3}>
           <div className="heat-row">{ps.map((p, i) => <div key={p.player_id}><div className="small" style={{ color: COLORS[i] }}>{p.name}</div>
             {p.heatmap ? <Pitch title={`Heatmap ${p.name}`}><HeatLayer grid={p.heatmap} /></Pitch> : <Empty>Pas d'événements localisés</Empty>}</div>)}</div>
         </Card>
       </>}
-      <Card title="Joueurs statistiquement similaires" span={3}>
+      <Card title="Joueurs statistiquement similaires" sub="Joueurs dont le profil statistique est le plus proche." span={3}>
         {ref?.results?.length ? <table className="tbl"><thead><tr><th>Joueur</th><th>Club</th><th className="num">Âge</th><th className="num">Minutes</th><th className="num">Similarité</th><th /></tr></thead>
           <tbody>{ref.results.slice(0, 10).map((r: Any) => <tr key={r.player_id}><td>{r.name}</td><td>{r.club}</td><td className="num">{fmt(r.age)}</td><td className="num">{fmt(r.minutes)}</td><td className="num">{fmt(r.similarity, 1)} %</td>
             <td><button className="btn ghost sm" disabled={ids.includes(r.player_id) || ids.length >= 4} onClick={() => setIds([...ids, r.player_id])}>Comparer</button></td></tr>)}</tbody></table>

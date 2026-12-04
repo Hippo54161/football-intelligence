@@ -45,7 +45,7 @@ function ClubReport({ r, fusion, openPlayer, clubs }: { r: Any; fusion: Any; ope
   const rec = id.record
   return (
     <div className="grid">
-      <Card title={`${id.name} — ${r.season}`} span={2}>
+      <Card title={`${id.name} — ${r.season}`} sub="Bilan de la saison : résultats, buts et indicateurs clés calculés sur les matchs importés." span={2}>
         <div className="stats">
           <Stat label="Classement" value={id.rank ? `${id.rank}e / ${id.teams_in_table}` : '—'} sub={`${id.points} pts`} />
           <Stat label="Bilan" value={`${rec.won}V ${rec.drawn}N ${rec.lost}D`} sub={`${rec.gf} buts pour, ${rec.ga} contre`} />
@@ -54,58 +54,58 @@ function ClubReport({ r, fusion, openPlayer, clubs }: { r: Any; fusion: Any; ope
           <Stat label="Entraîneur" value={<span className="small">{id.coach ?? '—'}</span>} sub={id.league} />
         </div>
       </Card>
-      <Card title="Indice de confiance"><Confidence c={r.confidence} /></Card>
+      <Card title="Indice de confiance" sub="Fiabilité de cette analyse selon la quantité et la qualité des données disponibles."><Confidence c={r.confidence} /></Card>
 
-      <Card title="Analyse offensive" span={2}><MetricTable rows={r.offense.metrics} showMean /><Claims items={r.offense.claims} /></Card>
-      <Card title="Analyse défensive"><MetricTable rows={r.defense.metrics} showMean /><Claims items={r.defense.claims} /></Card>
+      <Card title="Analyse offensive" sub="Comment l'équipe crée et convertit ses occasions, par match." span={2}><MetricTable rows={r.offense.metrics} showMean /><Claims items={r.offense.claims} /></Card>
+      <Card title="Analyse défensive" sub="Ce que l'équipe concède et comment elle récupère le ballon."><MetricTable rows={r.defense.metrics} showMean /><Claims items={r.defense.claims} /></Card>
 
-      <Card title="Forme : points par match (moyenne glissante sur 5 matchs)" span={2}>
+      <Card title="Forme : points par match (moyenne glissante sur 5 matchs)" sub="Points pris en moyenne sur les 5 derniers matchs ; une courbe qui monte = équipe en forme." span={2}>
         <SeriesLine data={r.trends.matches} x="date" y="points_roll5" name="Points / match (5 derniers)" refY={1.4} />
         <Claims items={r.trends.claims} />
       </Card>
-      <Card title="Forces et faiblesses">
+      <Card title="Forces et faiblesses" sub="Indicateurs où l'équipe se situe nettement au-dessus ou en dessous de ses concurrents.">
         <h4 className="good-t">Forces (≥ p75)</h4>
         {r.strengths.length ? r.strengths.map((m: Any) => <div key={m.key} className="small">▲ {m.label} — p{fmt(m.percentile, 0)}</div>) : <div className="muted small">Aucun indicateur ≥ p75</div>}
         <h4 className="bad-t">Faiblesses (≤ p25)</h4>
         {r.weaknesses.length ? r.weaknesses.map((m: Any) => <div key={m.key} className="small">▼ {m.label} — p{fmt(m.percentile, 0)}</div>) : <div className="muted small">Aucun indicateur ≤ p25</div>}
       </Card>
 
-      <Card title="Analyse tactique">
+      <Card title="Analyse tactique" sub="Style de jeu déduit des données : possession, verticalité, hauteur du bloc, pressing.">
         {r.tactical.formations.map((f: Any) => <div key={f.formation} className="small">Système {f.formation} : {f.matches} match(s)</div>)}
         <Claims items={r.tactical.claims} />
         <Limits items={r.tactical.unavailable} />
       </Card>
-      <Card title="Réseau de passes (données d'événements)" span={2}>
+      <Card title="Réseau de passes (données d'événements)" sub="Position moyenne des joueurs ; plus le trait est épais, plus ils se font de passes." span={2}>
         {r.tactical.pass_network.available ? <><PassNetwork net={r.tactical.pass_network} /><div className="muted small">{r.tactical.pass_network.method}</div></>
           : <Empty>{r.tactical.pass_network.reason}</Empty>}
       </Card>
 
-      <Card title="Effectif" span={3}>
+      <Card title="Effectif" sub="Joueurs utilisés : temps de jeu, postes et contributions principales." span={3}>
         <Squad s={r.squad} openPlayer={openPlayer} />
       </Card>
 
-      <Card title="Physique collectif (GPS)" span={2}>
+      <Card title="Physique collectif (GPS)" sub="Distance, intensité et sprints de l'équipe, issus des fichiers GPS importés." span={2}>
         {r.physical.available ? <Physical p={r.physical} /> : <Empty>{r.physical.reason}</Empty>}
       </Card>
-      <Card title="Comparaison avec les concurrents">
+      <Card title="Comparaison avec les concurrents" sub="L'équipe face aux autres clubs de la même compétition, indicateur par indicateur.">
         <table className="tbl"><thead><tr><th>Indicateur</th><th className="num">Club</th><th className="num">Ligue</th><th className="num">Top 3</th></tr></thead>
           <tbody>{r.comparison.metrics.map((m: Any) => <tr key={m.key}><td>{m.label}</td><td className="num">{fmt(m.club)}</td><td className="num muted">{fmt(m.league_mean)}</td><td className="num muted">{fmt(m.top3_mean)}</td></tr>)}</tbody></table>
       </Card>
 
-      <Card title="Classement du championnat (calculé à partir des matchs importés)" span={2}>
+      <Card title="Classement du championnat (calculé à partir des matchs importés)" sub="Classement recalculé uniquement avec les matchs présents dans l'application." span={2}>
         <table className="tbl"><thead><tr><th>#</th><th>Club</th><th className="num">J</th><th className="num">V</th><th className="num">N</th><th className="num">D</th><th className="num">Diff</th><th className="num">Pts</th></tr></thead>
           <tbody>{r.league_table.map((t: Any) => <tr key={t.club_id} className={t.club_id === id.id ? 'hl' : ''}><td>{t.rank}</td><td>{t.club}</td><td className="num">{t.played}</td><td className="num">{t.won}</td><td className="num">{t.drawn}</td><td className="num">{t.lost}</td><td className="num">{t.gd}</td><td className="num"><b>{t.pts}</b></td></tr>)}</tbody></table>
       </Card>
-      <Card title="Recommandations">
+      <Card title="Recommandations" sub="Pistes d'amélioration tirées des forces et faiblesses ; ce sont des interprétations, pas des faits.">
         <Claims items={r.recommendations} />
         <Predict clubId={id.id} clubs={clubs} />
       </Card>
 
-      <Card title="Fusion : style de jeu × intensité physique" span={2}>
+      <Card title="Fusion : style de jeu × intensité physique" sub="Croise les données de match et le GPS pour relier le style de jeu à l'effort physique." span={2}>
         {fusion?.correlations?.length ? <Claims items={fusion.correlations.map((c: Any) => c.claim)} /> : <Empty>Corrélations non calculées.</Empty>}
         <Limits items={fusion?.limits} />
       </Card>
-      <Card title="Limites méthodologiques"><Limits items={r.limits} /></Card>
+      <Card title="Limites méthodologiques" sub="Ce que les données ne permettent pas de conclure."><Limits items={r.limits} /></Card>
     </div>
   )
 }
@@ -198,7 +198,7 @@ function VideoAnalyses({ clubId }: { clubId: number }) {
           ['Piste la plus longue', `${a.us.longest_track_s ?? '—'} s`, `${a.them.longest_track_s ?? '—'} s`],
         ]
         return (
-          <Card key={a.video_id} title={`Analyse vidéo automatique — ${a.venue === 'home' ? 'vs' : '@'} ${a.opponent}, ${a.date}`} span={3}>
+          <Card key={a.video_id} title={`Analyse vidéo automatique — ${a.venue === 'home' ? 'vs' : '@'} ${a.opponent}, ${a.date}`} sub="Résultats de la détection automatique sur la vidéo : positions, possession estimée et zones d'activité." span={3}>
             <p className="small muted">{a.competition} · {a.frames} images analysées ({a.fps}/s) · ballon détecté sur {a.ball_detections} images · source : détection vidéo automatique (vidéo « {a.video} »).</p>
             <div className="heat-row">
               <div style={{ overflowX: 'auto' }}>

@@ -128,7 +128,7 @@ export default function DataCenter() {
 
   return (
     <div className="grid">
-      <Card title="Importer des fichiers" span={2}>
+      <Card title="Importer des fichiers" sub="Déposez des fichiers CSV, Excel, JSON, GPS ou vidéo : l'application reconnaît les colonnes et vérifie les incohérences." span={2}>
         <p className="muted small">Déposez n'importe quels fichiers : statistiques (CSV, Excel — toutes les feuilles, JSON, XML), événements, fichiers StatsBomb bruts (events / lineups / matches), GPS (exports fabricants, GPX, TCX, FIT), vidéos, PDF, ou une archive ZIP qui les contient. Chaque fichier est analysé avant l'import : vous voyez ce qui a été reconnu et pouvez corriger.</p>
         <label className={`drop${drag ? ' over' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); choose(Array.from(e.dataTransfer.files)) }}>
@@ -171,14 +171,14 @@ export default function DataCenter() {
         )}
       </Card>
 
-      <Card title="Ajouter une vidéo par lien">
+      <Card title="Ajouter une vidéo par lien" sub="Associez une vidéo en ligne à un match pour la coder ensuite.">
         <div className="form-row"><input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…" style={{ flex: 1 }} />
           <button className="btn" onClick={addLink} disabled={!link}>Enregistrer</button></div>
         <p className="muted small">Un lien n'est jamais considéré comme analysé : importez le fichier pour une analyse.</p>
         {videos.map((v) => <VideoRow key={v.id} v={v} onChange={refresh} />)}
       </Card>
 
-      <Card title="Historique des importations" span={3}>
+      <Card title="Historique des importations" sub="Tous les fichiers importés, leur statut et les problèmes détectés ; vous pouvez en supprimer un et toutes ses données." span={3}>
         {!history.files.length ? <Empty>Aucun fichier importé.</Empty> : (
           <table className="tbl">
             <thead><tr><th>Fichier</th><th>Catégorie</th><th>Clubs</th><th>Source</th><th>Date</th><th>Statut</th><th>Remarques</th><th /></tr></thead>
@@ -200,11 +200,11 @@ export default function DataCenter() {
         )}
       </Card>
 
-      <Card title="Arborescence GPS : club → saison → match → joueur → séance" span={2}>
+      <Card title="Arborescence GPS : club → saison → match → joueur → séance" sub="Navigation dans les séances GPS importées, du club jusqu'à la séance d'un joueur." span={2}>
         <Tree node={history.tree} />
       </Card>
 
-      <Card title="Connecteurs de données externes">
+      <Card title="Connecteurs de données externes" sub="Sources de données disponibles, gratuites ou sous licence.">
         <ul className="connectors">{connectors.map((c) => (
           <li key={c.id}><b>{c.name}</b> <span className="badge">{c.status}</span><div className="muted small">{c.access}</div></li>
         ))}</ul>
