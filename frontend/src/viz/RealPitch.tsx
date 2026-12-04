@@ -105,5 +105,6 @@ export function RealPitch({ children, title, height, tiltable = true, defaultTil
 export function DensityLayer({ points, sigma = 4.5 }: { points: [number, number][]; sigma?: number }) {
   if (!points.length) return null
   const g = density(points, 84, 54, sigma)
-  return <image href={densityImage(g)} x={0} y={0} width={L} height={W} preserveAspectRatio="none" style={{ imageRendering: 'auto', mixBlendMode: 'screen' }} />
+  // many points (a whole team) -> stronger contrast; few points (one player) -> keep more of the spread
+  return <image href={densityImage(g, points.length > 600 ? 2.4 : 1.5)} x={0} y={0} width={L} height={W} preserveAspectRatio="none" style={{ imageRendering: 'auto', mixBlendMode: 'screen' }} />
 }

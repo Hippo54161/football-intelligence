@@ -43,12 +43,13 @@ export function ramp(t: number): [number, number, number, number] {
 }
 
 /** PNG data URL of the density (browser only). */
-export function densityImage(g: DensityGrid): string {
+export function densityImage(g: DensityGrid, gamma = 1.8): string {
   const c = document.createElement('canvas'); c.width = g.nx; c.height = g.ny
   const ctx = c.getContext('2d')!
   const img = ctx.createImageData(g.nx, g.ny)
   for (let k = 0; k < g.values.length; k++) {
-    const [r, gg, b, a] = ramp(g.max ? g.values[k] / g.max : 0)
+    // gamma > 1 keeps low-density areas transparent so the real hot zones stand out
+    const [r, gg, b, a] = ramp(g.max ? Math.pow(g.values[k] / g.max, gamma) : 0)
     img.data[k * 4] = r; img.data[k * 4 + 1] = gg; img.data[k * 4 + 2] = b; img.data[k * 4 + 3] = a
   }
   ctx.putImageData(img, 0, 0)
