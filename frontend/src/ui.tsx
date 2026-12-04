@@ -2,6 +2,9 @@ import type { ReactNode } from 'react'
 import { fmt, type Any } from './api'
 import { DownloadButton } from './download'
 
+/** Colour of a /10 match rating (same scale everywhere). */
+export const rateColor = (r: number | null | undefined) => (r == null ? '#666' : r >= 8 ? '#1f9d55' : r >= 7 ? '#7cb518' : r >= 6.5 ? '#d4a106' : r >= 6 ? '#d97706' : '#dc2626')
+
 /** Player photo (free licence, credit on hover) or initials. */
 export function Avatar({ name, url, credit, size = 32 }: { name: string; url?: string | null; credit?: string | null; size?: number }) {
   const ini = name.split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()

@@ -8,7 +8,7 @@ import { DensityLayer, RealPitch as Pitch } from '../viz/RealPitch'
 import { zones } from '../viz/density'
 import EventExplorer from './match/EventExplorer'
 import { GoalMouth, PlayerDetail, Segments, ShotDetail } from './match/Advanced'
-import { Avatar, Card, Empty, Limits } from '../ui'
+import { Avatar, Card, Empty, Limits, rateColor } from '../ui'
 import { ensurePhotos } from '../photos'
 
 type Side = 'home' | 'away'
@@ -387,7 +387,6 @@ function Momentum({ d }: { d: Any }) {
   )
 }
 
-const rateColor = (r: number | null) => (r == null ? '#666' : r >= 8 ? '#1f9d55' : r >= 7 ? '#7cb518' : r >= 6.5 ? '#d4a106' : r >= 6 ? '#d97706' : '#dc2626')
 
 function Lineups({ d }: { d: Any }) {
   const all = [...d.lineups.home.map((p: Any) => ({ ...p, side: 'home' })), ...d.lineups.away.map((p: Any) => ({ ...p, side: 'away' }))]

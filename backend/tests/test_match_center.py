@@ -165,3 +165,12 @@ def test_player_photo_only_from_commons_with_credit():
                                                  "photo_page": "https://commons.wikimedia.org/wiki/File:X.jpg"}).json()
     assert r["photo_checked"] and r["photo_credit"].startswith("Auteur")
     assert c.put(f"/api/players/{pid}/photo", json={}).json()["photo_url"] is None
+
+
+def test_season_rating_is_on_the_match_center_scale():
+    mid = next(x["id"] for x in c.get("/api/match-center/matches").json() if x["home"] == "MC Home")
+    mc = c.get(f"/api/matches/{mid}/center").json()
+    nine = next(p for p in mc["lineups"]["home"] if p["name"] == "MC Nine")
+    rt = c.get(f"/api/players/{nine['player_id']}/ratings?min_minutes=0").json()
+    mr = rt["match_rating"]
+    assert mr["rated_matches"] == 1 and mr["rating"] == nine["rating"] and 3 <= mr["rating"] <= 10

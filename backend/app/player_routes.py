@@ -280,7 +280,8 @@ def export_compare(ids: str, format: str = Query("pdf"), season: str | None = No
     ps = res["players"]
     keys = list(ps[0]["per90"]) if ps else []
     comps = sorted({c for p in ps for c in p["rating"]["competences"]})
-    rows = [["Note globale"] + [p["rating"]["overall"] for p in ps], ["Minutes"] + [p["minutes"] for p in ps],
+    rows = [["Note moyenne des matchs (/10)"] + [p["rating"].get("match") for p in ps],
+            ["Profil au poste (centile moyen /100)"] + [p["rating"]["overall"] for p in ps], ["Minutes"] + [p["minutes"] for p in ps],
             ["Régularité"] + [p["regularity"] for p in ps], ["Progression"] + [p["progression"] for p in ps]]
     rows += [[f"Note {c}"] + [p["rating"]["competences"].get(c) for p in ps] for c in comps]
     rows += [[k] + [p["per90"][k] for p in ps] for k in keys]

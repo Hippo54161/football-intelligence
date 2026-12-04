@@ -51,7 +51,7 @@ export default function CompareTab({ playerId, openPlayer }: { playerId: number;
         <Card title="Synthèse" sub="Points forts de chaque joueur dans la comparaison." span={2}>
           <table className="tbl"><thead><tr><th /> {ps.map((p, i) => <th key={p.player_id} style={{ color: COLORS[i] }} className="click" onClick={() => openPlayer(p.player_id)}>{p.name}<div className="muted small">{p.club} · {p.role_label}</div></th>)}</tr></thead>
             <tbody>
-              {[['Note globale /100', (p: Any) => p.rating.overall], ['Couverture des compétences', (p: Any) => p.rating.coverage != null ? `${p.rating.coverage} %` : null],
+              {[['Note moyenne des matchs /10', (p: Any) => p.rating.match], ['Profil au poste (centile moyen)', (p: Any) => p.rating.overall], ['Couverture des compétences', (p: Any) => p.rating.coverage != null ? `${p.rating.coverage} %` : null],
                 ['Minutes', (p: Any) => p.minutes], ['Âge', (p: Any) => p.age], ['Régularité /100', (p: Any) => p.regularity], ['Progression /100', (p: Any) => p.progression],
                 ['Buts', (p: Any) => p.totals.goals], ['Passes décisives', (p: Any) => p.totals.assists]].map(([l, f]: Any) => (
                 <tr key={l}><td>{l}</td>{ps.map((p) => <td key={p.player_id} className="num">{fmt(f(p))}</td>)}</tr>))}

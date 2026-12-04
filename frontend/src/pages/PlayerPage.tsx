@@ -8,7 +8,7 @@ import { friendlyError, hasKey } from '../ai/claude'
 import { writeReport } from '../ai/report'
 import { saveBlob } from '../engine'
 import { Pizza } from '../viz/Pizza'
-import { Card, Claims, Confidence, Empty, Exports, Limits, MetricTable, PercentileBar } from '../ui'
+import { Card, Claims, Confidence, Empty, Exports, Limits, MetricTable, PercentileBar, rateColor } from '../ui'
 import CompareTab from './player/Compare'
 import { GpsTracking, PhysicalPerformance } from './player/Physical'
 import Tactical, { Advanced, CLASS_LABEL, type MapFilters, useMaps } from './player/Tactical'
@@ -87,6 +87,7 @@ function Header({ r, rt, openClub }: { r: Any; rt: Any; openClub: (id: number) =
   }, [r.identity])
   const id = { ...r.identity, ...photo }
   const score = rt?.overall
+  const mr = rt?.match_rating
   return (
     <section className="card player-head">
       {id.photo_url ? <img className="avatar" src={id.photo_url} alt={id.name} /> : <div className="avatar">{initials(id.short_name ?? id.name)}</div>}
@@ -97,9 +98,12 @@ function Header({ r, rt, openClub }: { r: Any; rt: Any; openClub: (id: number) =
         <div className="ph-sub">{id.position ?? 'Poste ?'}{id.secondary_positions ? ` · aussi ${id.secondary_positions}` : ''} · {rt?.role_label ?? id.position_group_label ?? ''}
           {id.club && <> · <button className="link" onClick={() => openClub(id.club_id)}>{id.club}</button></>} · {id.competition ?? id.league ?? ''} · saison {r.season}</div>
       </div>
-      <div className="ph-rating" title={rt?.method}>
-        <div className={`ring ${score == null ? '' : score >= 66 ? 'good' : score >= 40 ? 'mid' : 'low'}`}><b>{score ?? '—'}</b><span>/100</span></div>
-        <div className="small muted">{rt?.available ? <>Note {rt.role_label}<br />{rt.rank ? `${rt.rank}e / ${rt.ranked_n}` : 'non classé'} · couverture {rt.coverage} %</> : 'Note non disponible'}</div>
+      <div className="ph-rating" title={mr?.method ?? undefined}>
+        <div className="ring" style={{ borderColor: rateColor(mr?.rating), color: mr?.rating != null ? rateColor(mr.rating) : undefined }}><b>{mr?.rating != null ? fmt(mr.rating, 1) : '—'}</b><span>/10</span></div>
+        <div className="small muted">{mr?.rating != null
+          ? <>Note moyenne · {mr.rated_matches} match{mr.rated_matches > 1 ? 's' : ''} noté{mr.rated_matches > 1 ? 's' : ''}{mr.rated_matches < 5 ? ' (petit échantillon)' : ''}</>
+          : (mr?.reason ?? 'Note non disponible')}
+          {score != null && <><br />Profil au poste : {fmt(score, 0)}e centile{rt.rank ? ` · ${rt.rank}e / ${rt.ranked_n}` : ''}</>}</div>
       </div>
     </section>
   )
@@ -119,8 +123,8 @@ function Overview({ r, rt, openClip }: { r: Any; rt: Any; openClip: (k: string) 
     <div className="grid">
       <Card span={3}>
         <div className="kpis">
-          {rt?.available
-            ? tile('Note globale', rt?.overall, `référentiel ${rt.role_label}`)
+          {rt?.match_rating?.rating != null
+            ? tile('Note moyenne /10', rt.match_rating.rating, `${rt.match_rating.rated_matches} matchs notés · meilleur : ${fmt(rt.match_rating.best?.rating, 1)} vs ${rt.match_rating.best?.opponent ?? '?'}`)
             : tile('Buts + passes décisives', (t.goals ?? 0) + (t.assists ?? 0), t.xg != null || t.xa != null ? `xG + xA ${fmt((t.xg ?? 0) + (t.xa ?? 0))} · ${fmt(id.minutes)} min` : null)}
           {tile('Matchs', id.appearances, `${fmt(id.starts)} titularisations`)}
           {tile('Minutes', id.minutes, id.sub_appearances != null ? `${id.sub_appearances} entrées en jeu` : null)}
@@ -167,17 +171,17 @@ function Technical({ r, rt, playerId }: { r: Any; rt: Any; playerId: number }) {
   const radar = comps.filter((c: Any) => c.score != null).map((c: Any) => ({ c: c.competence, s: c.score }))
   return (
     <div className="grid">
-      <Card title={`Radar de compétences — ${rt?.role_label ?? ''}`} sub="Note de chaque compétence par rapport aux joueurs du même poste ; plus la forme est grande, meilleur est le joueur.">
+      <Card title={`Profil au poste — ${rt?.role_label ?? ''}`} sub="Centile de chaque compétence face aux joueurs du même poste (50 = dans la moyenne, 90 = parmi les 10 % meilleurs). Ce n'est pas une note de match.">
         {radar.length >= 3 ? <ResponsiveContainer width="100%" height={300}><RadarChart data={radar} outerRadius="62%" margin={{ left: 36, right: 36 }}>
           <PolarGrid stroke="var(--grid)" /><PolarAngleAxis dataKey="c" tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} />
           <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
           <Radar dataKey="s" name="Note" stroke="var(--series-1)" fill="var(--series-1)" fillOpacity={0.22} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
-          <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }} formatter={(v) => [`${v}/100`, 'Note']} />
+          <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }} formatter={(v) => [`${v}e centile`, 'Compétence']} />
         </RadarChart></ResponsiveContainer> : <Empty>Moins de 3 compétences évaluables.</Empty>}
         {rt?.warning && <div className="warn small">⚠ {rt.warning}</div>}
         <div className="muted small">Groupe de référence : {rt?.pool_basis} · n = {rt?.pool_size} · ≥ {rt?.min_minutes} min. {rt?.minutes_note}</div>
       </Card>
-      <Card title="Notes par compétence" sub="Détail des notes du radar, avec les statistiques qui les composent." span={2}>
+      <Card title="Centiles par compétence" sub="Détail du profil : chaque compétence et les statistiques qui la composent, en centile face au même poste." span={2}>
         <div className="comp-grid">{comps.map((c: Any) => (
           <div key={c.competence} className={`comp ${c.score == null ? 'na' : ''}`}>
             <div className="comp-h"><span>{c.competence}</span><b>{c.score ?? 'n/é'}</b></div>

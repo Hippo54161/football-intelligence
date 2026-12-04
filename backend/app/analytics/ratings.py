@@ -174,11 +174,14 @@ def rate_player(prof: pd.DataFrame, pid: int, min_minutes: float = 450) -> dict:
 
 
 def ratings(db: Session, pid: int, season: str | None = None, min_minutes: float = 450) -> dict:
+    from .match_center import season_rating
     season = season or _latest_season(db, pid) or default_season(db)
+    match_rating = season_rating(db, pid, season)
     prof = enriched_profiles(db, season)
     if prof.empty or pid not in prof.index:
-        return {"available": False, "reason": "Aucune statistique pour ce joueur sur cette saison."}
+        return {"available": False, "reason": "Aucune statistique pour ce joueur sur cette saison.", "match_rating": match_rating}
     res = rate_player(prof, pid, min_minutes)
+    res["match_rating"] = match_rating
     if not res["available"]:
         return res
     # ranking among comparable players (same pool) on the overall rating

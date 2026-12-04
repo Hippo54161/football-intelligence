@@ -20,6 +20,7 @@ from ..models import Club, Player, VideoTag
 from ..stats_registry import POSITION_GROUP_LABELS
 from .confidence import claim
 from .events_engine import Filters, heatmaps, load_events
+from .match_center import season_rating
 from .player import _num, player_analysis
 from .ratings import ROLE_COMPETENCES, ROLE_LABELS, enriched_profiles, rate_player, ratings, regularity, progression
 
@@ -50,6 +51,7 @@ def compare(db: Session, ids: list[int], season: str | None, min_minutes: float 
             "totals": {k: _num(r.get(k)) for k in ("goals", "assists", "xg", "xa", "shots", "key_passes", "tackles_won", "interceptions")},
             "per90": {k: _num(r.get(k)) for k in COMPARE_P90},
             "rating": {"overall": rt.get("overall"), "coverage": rt.get("coverage"),
+                       "match": season_rating(db, pid, season).get("rating"),
                        "competences": {c["competence"]: c["score"] for c in rt.get("competences", [])}},
             "physical": {k: _num(r.get(k)) for k in GPS_KEYS},
             "heatmap": heatmaps(evs)["layers"]["activity"]["grid"] if evs else None,
@@ -181,13 +183,18 @@ def build_report(db: Session, pid: int, season: str | None = None) -> dict:
         if not ident.get(f):
             say("1. Présentation", "observed", f"Donnée manquante : {'pied fort' if f == 'foot' else 'taille'}.", missing=True)
     # 2. statistical profile
+    mr = rt.get("match_rating") or {}
+    if mr.get("available"):
+        say("2. Profil statistique", "calculated",
+            f"Note moyenne des matchs : {mr['rating']}/10 sur {mr['rated_matches']} match(s) noté(s) (même formule que le Match Center, "
+            "pondérée par les minutes).", [{"metric": "match_rating", "value": mr["rating"]}])
     if rt.get("available") and rt.get("overall") is None:
         say("2. Profil statistique", "observed",
-            f"Note globale non calculable dans le référentiel {rt['role_label']} (couverture {rt['coverage']} % des "
+            f"Profil au poste non calculable dans le référentiel {rt['role_label']} (couverture {rt['coverage']} % des "
             f"compétences, population de comparaison : {rt['pool_basis']}).", missing=True)
     if rt.get("available") and rt.get("overall") is not None:
         say("2. Profil statistique", "calculated",
-            f"Note globale {rt['overall']}/100 dans le référentiel {rt['role_label']} (couverture {rt['coverage']} % des "
+            f"Profil au poste : centile moyen {rt['overall']}/100 dans le référentiel {rt['role_label']} (couverture {rt['coverage']} % des "
             f"compétences), classement {rt['rank'] or 'n/c'}/{rt['ranked_n']} parmi les joueurs comparables ({rt['pool_basis']}).",
             [{"metric": "overall", "value": rt["overall"]}])
     if rt.get("available"):

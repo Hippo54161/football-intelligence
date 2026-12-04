@@ -92,10 +92,11 @@ export async function execute(plan: Plan, names: Map<number, string>, clubNames:
       if (!rt.available) { r = { blocks: [{ kind: 'missing', title: pname, text: rt.reason ?? 'Notes non calculables.' }], confidence: confidence(0, 'joueur') }; break }
       const comps = rt.competences.filter((c: Any) => c.evaluable && c.score !== null)
       const blocks: Block[] = [{ kind: 'radar', title: `${pname} — compétences (${rt.role_label})`, data: comps.map((c: Any) => ({ label: c.competence, percentile: c.score })) }]
-      const facts = [`Rôle évalué : ${rt.role_label}. Note globale ${fmt(rt.overall, 0)}/100, rang ${rt.rank}/${rt.ranked_n} (${rt.pool_basis}).`,
-        ...comps.map((c: Any) => `${c.competence} : ${fmt(c.score, 0)}/100.`)]
+      const facts = [...(rt.match_rating?.rating != null ? [`Note moyenne des matchs : ${fmt(rt.match_rating.rating, 1)}/10 sur ${rt.match_rating.rated_matches} match(s).`] : []),
+        `Profil au poste (${rt.role_label}) : ${fmt(rt.overall, 0)}e centile moyen, rang ${rt.rank ?? 'n/c'}/${rt.ranked_n} (${rt.pool_basis}).`,
+        ...comps.map((c: Any) => `${c.competence} : ${fmt(c.score, 0)}e centile.`)]
       const missing = rt.competences.filter((c: Any) => !c.evaluable).map((c: Any) => c.competence)
-      if (plan.intent === 'player_overview') blocks.push({ kind: 'table', title: 'Indicateurs', columns: ['Compétence', 'Score /100'], rows: comps.map((c: Any) => [c.competence, fmt(c.score, 0)]) })
+      if (plan.intent === 'player_overview') blocks.push({ kind: 'table', title: 'Indicateurs', columns: ['Compétence', 'Centile (même poste)'], rows: comps.map((c: Any) => [c.competence, fmt(c.score, 0)]) })
       r = { blocks, facts, sources: ['Statistiques importées', 'Modèle de notation par poste (percentiles)'],
         limits: [missing.length ? `Non évaluables avec les données : ${missing.join(', ')}.` : '', rt.warning ?? ''].filter(Boolean),
         confidence: confidence(rt.pool_size, 'joueurs dans la population de comparaison', [`Couverture des indicateurs : ${rt.coverage} %`]) }
@@ -110,7 +111,7 @@ export async function execute(plan: Plan, names: Map<number, string>, clubNames:
         .map((k) => Object.fromEntries([['label', lab(k)], ...c.players.map((p: Any, i: number) => [`p${i}`, p.per90?.[k] ?? null])]))
       const blocks: Block[] = [
         { kind: 'bars', title: 'Comparaison par 90 minutes', data, keys: c.players.slice(0, 3).map((p: Any, i: number) => ({ key: `p${i}`, name: p.name })) },
-        { kind: 'table', title: 'Contexte', columns: ['Joueur', 'Club', 'Poste', 'Minutes', 'Note'], rows: c.players.map((p: Any) => [p.name, p.club ?? '—', p.role_label ?? p.position ?? '—', fmt(p.minutes, 0), fmt(p.rating?.overall, 0)]) },
+        { kind: 'table', title: 'Contexte', columns: ['Joueur', 'Club', 'Poste', 'Minutes', 'Note moy. /10', 'Profil (centile)'], rows: c.players.map((p: Any) => [p.name, p.club ?? '—', p.role_label ?? p.position ?? '—', fmt(p.minutes, 0), fmt(p.rating?.match, 1), fmt(p.rating?.overall, 0)]) },
       ]
       const facts = c.players.flatMap((p: Any) => [`${p.name} : ${fmt(p.minutes, 0)} min, ` + keys.map((k) => `${lab(k)} ${fmt(p.per90?.[k], 2)}`).join(', ') + '.'])
       r = { blocks, facts, limits: c.warnings ?? [], sources: ['Statistiques importées'],

@@ -399,6 +399,36 @@ def highlights(evs: list[Event], chain_of: dict[int, int | None]) -> list[dict]:
     return out
 
 
+def season_rating(db: Session, player_id: int, season: str | None = None, model: dict | None = None) -> dict:
+    """Season rating on the same /10 scale as the Match Center: average of the player's match ratings,
+    weighted by minutes. Only matches with located events and at least 15 minutes are rated."""
+    q = select(PlayerStat).where(PlayerStat.player_id == player_id, PlayerStat.granularity == "match", PlayerStat.match_id.is_not(None))
+    if season:
+        q = q.where(PlayerStat.season == season)
+    lines = list(db.scalars(q))
+    if not lines:
+        return {"available": False, "rating": None, "rated_matches": 0, "matches": [], "reason": "Aucun match pour ce joueur."}
+    evs: dict[int, list[Event]] = defaultdict(list)
+    for e in db.scalars(select(Event).where(Event.player_id == player_id, Event.match_id.in_([ln.match_id for ln in lines]))):
+        evs[e.match_id].append(e)
+    model = model if model is not None else (train_xt(db) if evs else None)
+    out = []
+    for ln in sorted(lines, key=lambda x: str(x.date or "")):
+        minutes = (ln.stats or {}).get("minutes")
+        r = rating(_player_line(evs[ln.match_id], model), minutes, ln.position) if evs.get(ln.match_id) else None
+        out.append({"match_id": ln.match_id, "date": str(ln.date) if ln.date else None, "opponent": ln.opponent,
+                    "minutes": minutes, "rating": r})
+    rated = [m for m in out if m["rating"] is not None]
+    w = sum(m["minutes"] or 0 for m in rated)
+    avg = round(sum(m["rating"] * (m["minutes"] or 0) for m in rated) / w, 1) if w else None
+    gk = all((ln.position or "").upper() == "GK" for ln in lines)
+    return {"available": avg is not None, "rating": avg, "rated_matches": len(rated), "matches": out,
+            "best": max(rated, key=lambda m: m["rating"]) if rated else None,
+            "reason": None if avg is not None else ("Pas de note pour les gardiens (arrêts absents de la formule)." if gk
+                                                    else "Aucun match avec événements localisés et au moins 15 minutes jouées."),
+            "method": "Moyenne des notes de match (même formule que le Match Center, sur 10), pondérée par les minutes jouées."}
+
+
 def match_player(db: Session, match_id: int, player_id: int) -> dict:
     evs = list(db.scalars(select(Event).where(Event.match_id == match_id, Event.player_id == player_id)))
     names = {p.id: p.short_name or p.name for p in db.scalars(select(Player))}
