@@ -13,7 +13,7 @@ const GROUPS: Record<string, { label: string; types: string[] }> = {
   pressure: { label: 'Pressings', types: ['pressure'] }, loss: { label: 'Pertes', types: ['dispossessed', 'miscontrol'] },
 }
 const TYPE_FR: Record<string, string> = { pass: 'Passe', carry: 'Conduite', dribble: 'Dribble', shot: 'Tir', tackle: 'Tacle', interception: 'Interception',
-  recovery: 'Récupération', clearance: 'Dégagement', block: 'Contre', pressure: 'Pressing', dispossessed: 'Dépossédé', miscontrol: 'Mauvais contrôle', ball_receipt: 'Réception' }
+  recovery: 'Récupération', clearance: 'Dégagement', block: 'Contre', pressure: 'Pressing', dispossessed: 'Dépossédé', miscontrol: 'Mauvais contrôle', ball_receipt: 'Réception', foul: 'Faute', foul_won: 'Faute subie', keeper: 'Gardien' }
 const OUT_FR: Record<string, string> = { complete: 'réussie', incomplete: 'ratée', goal: 'but', saved: 'arrêté', off_target: 'non cadré', blocked: 'contré', won: 'gagné', lost: 'perdu' }
 const clock = (t: number) => `${Math.floor(t / 60)}'${String(t % 60).padStart(2, '0')}`
 

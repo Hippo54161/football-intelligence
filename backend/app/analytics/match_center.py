@@ -84,6 +84,50 @@ def _player_line(evs: list[Event], model: dict | None = None) -> dict:
     }
 
 
+def _x(e: Event) -> dict:
+    return e.extra or {}
+
+
+def enriched(evs: list[Event]) -> bool:
+    """True when the events carry the detailed StatsBomb attributes (pressure, pass height, freeze frames, fouls...)."""
+    return any("up" in _x(e) for e in evs)
+
+
+def detail_line(evs: list[Event]) -> dict:
+    """Detailed indicators that need the enriched import; {} otherwise (unknown, never zero)."""
+    if not enriched(evs):
+        return {}
+    passes = [e for e in evs if e.event_type == "pass"]
+    up = [e for e in passes if _x(e).get("up")]
+    carries = [e for e in evs if e.event_type == "carry" and e.end_x is not None and e.x is not None]
+    gain = [dist_to_goal(e.x, e.y) - dist_to_goal(e.end_x, e.end_y) for e in carries]
+    gk = Counter(_x(e).get("gk") for e in evs if e.event_type == "keeper")
+    aw = sum(1 for e in evs if _x(e).get("aw"))
+    al = sum(1 for e in evs if e.event_type == "aerial")
+    height = Counter(_x(e).get("h") for e in passes)
+    kinds = Counter(_x(e).get("pt", "open") for e in passes)
+    xa = [_x(e)["xa"] for e in passes if _x(e).get("xa") is not None]
+    out = {
+        "xa": round(sum(xa), 2), "passes_under_pressure": len(up), "pressure_pass_pct": _pct(up),
+        "ground_passes": height.get("ground", 0), "low_passes": height.get("low", 0), "high_passes": height.get("high", 0),
+        "crosses": sum(1 for e in passes if _x(e).get("cr")), "crosses_pct": _pct([e for e in passes if _x(e).get("cr")]),
+        "through_balls": sum(1 for e in passes if _x(e).get("tb")), "switches": sum(1 for e in passes if _x(e).get("sw")),
+        "cut_backs": sum(1 for e in passes if _x(e).get("cb")),
+        "set_piece_passes": sum(v for k, v in kinds.items() if k not in ("open", None)),
+        "carries": len(carries), "carry_progress_m": round(sum(g for g in gain if g > 0)),
+        "progressive_carries": sum(1 for e in carries if is_progressive(e.x, e.y, e.end_x, e.end_y)),
+        "actions_under_pressure": sum(1 for e in evs if _x(e).get("up") and e.event_type in ("pass", "carry", "dribble", "shot")),
+        "aerials_won": aw, "aerials_lost": al, "aerial_pct": round(aw / (aw + al) * 100) if aw + al else None,
+        "fouls": sum(1 for e in evs if e.event_type == "foul"), "fouls_won": sum(1 for e in evs if e.event_type == "foul_won"),
+        "cards": [_x(e)["card"] for e in evs if e.event_type == "foul" and _x(e).get("card")],
+    }
+    if gk:
+        saves, conceded = gk.get("save", 0), gk.get("conceded", 0)
+        out |= {"gk_saves": saves, "gk_conceded": conceded, "gk_save_pct": round(saves / (saves + conceded) * 100) if saves + conceded else None,
+                "gk_claims": gk.get("claim", 0), "gk_punches": gk.get("punch", 0), "gk_sweeper": gk.get("sweeper", 0) + gk.get("smother", 0)}
+    return out
+
+
 def _team_rows(ev: dict[str, list[Event]], tms: dict[str, dict], goals: dict[str, int | None], model: dict | None = None) -> list[dict]:
     def per(side: str) -> dict:
         evs = ev[side]
@@ -123,14 +167,18 @@ def _team_rows(ev: dict[str, list[Event]], tms: dict[str, dict], goals: dict[str
             "box_touches": sum(1 for e in evs if e.event_type in ("ball_receipt", "carry", "pass", "shot", "dribble") and e.x is not None and in_box(e.x, e.y)),
             "shots_in_box_pct": round(sum(1 for e in shots if in_box(e.x, e.y)) / len(shots) * 100) if shots else None,
             "avg_shot_distance": round(sum(dist_to_goal(e.x, e.y) for e in shots) / len(shots), 1) if shots else None,
-            "_def_high": sum(1 for e in evs if e.event_type in ("tackle", "interception") and e.x is not None and e.x >= 40),
+            "_def_high": sum(1 for e in evs if e.event_type in ("tackle", "interception", "foul") and e.x is not None and e.x >= 40),
             "_own_passes": sum(1 for e in passes if e.x is not None and e.x < 60),
             "_ft": ft,
+            **_team_detail(evs),
         }
     h, a = per("home"), per("away")
+    for k in DETAIL_TEAM_KEYS:
+        h.setdefault(k, None); a.setdefault(k, None)
     # PPDA: opponent passes in their own 60 % divided by our tackles + interceptions in the opponent's 60 %
     for me, opp in ((h, a), (a, h)):
         me["ppda"] = round(opp["_own_passes"] / me["_def_high"], 1) if me.get("_def_high") and opp.get("_own_passes") is not None else None
+    ppda_fouls = enriched(ev["home"] + ev["away"])
     tot = (h["_ft"] or 0) + (a["_ft"] or 0)
     both = h["_ft"] is not None and a["_ft"] is not None
     h["field_tilt"] = round(h["_ft"] / tot * 100) if tot and both else None
@@ -146,9 +194,42 @@ def _team_rows(ev: dict[str, list[Event]], tms: dict[str, dict], goals: dict[str
         ("xt", "xT créé (menace par passes et conduites)"), ("deep_completions", "Passes réussies à moins de 20 m du but"),
         ("box_touches", "Ballons touchés dans la surface"), ("shots_in_box_pct", "Tirs dans la surface (%)"),
         ("avg_shot_distance", "Distance moyenne des tirs (m)"), ("long_balls", "Longs ballons (≥ 32 m)"),
-        ("long_balls_pct", "Longs ballons réussis (%)"), ("crosses", "Centres"), ("ppda", "PPDA hors fautes (passes adverses par tacle/interception haut ; bas = pressing ; fautes non stockées, valeur plus haute que le PPDA usuel)"),
+        ("long_balls_pct", "Longs ballons réussis (%)"), ("crosses", "Centres"),
+        ("pressure_pass_pct", "Passes réussies sous pression (%)"), ("through_balls", "Passes en profondeur"), ("switches", "Renversements de jeu"),
+        ("carry_progress_m", "Mètres gagnés en conduite"), ("aerial_pct", "Duels aériens gagnés (%)"), ("fouls", "Fautes commises"),
+        ("gk_saves", "Arrêts du gardien"), ("ppda", "PPDA (passes adverses dans leurs 60 % par tacle, interception ou faute ; bas = pressing intense)" if ppda_fouls else
+                 "PPDA hors fautes (passes adverses par tacle/interception haut ; bas = pressing ; fautes non stockées, valeur plus haute que le PPDA usuel)"),
     ]
     return [{"key": k, "label": lab, "home": h[k], "away": a[k]} for k, lab in labels if h[k] is not None or a[k] is not None]
+
+
+DETAIL_TEAM_KEYS = ("pressure_pass_pct", "through_balls", "switches", "carry_progress_m", "aerial_pct", "fouls", "gk_saves")
+
+
+def _team_detail(evs: list[Event]) -> dict:
+    d = detail_line(evs)
+    return {k: d.get(k) for k in DETAIL_TEAM_KEYS}
+
+
+def segments(ev: dict[str, list[Event]], model: dict | None) -> list[dict]:
+    """Match split into 15-minute blocks: xG, threat created (xT), passes and share of passes per team."""
+    last = max([e.minute or 0 for s in ev.values() for e in s] or [90])
+    extra_time = last >= 95
+    bounds = [(a, a + 15) for a in range(0, 75, 15)] + ([(75, 90), (90, 105), (105, 200)] if extra_time else [(75, 200)])
+    out = []
+    for a, b in bounds:
+        row = {"label": f"{a}-{b}'" if b < 200 else f"{a}-{'120+' if extra_time else '90+'}'", "from": a, "to": b}
+        for side, evs in ev.items():
+            sel = [e for e in evs if a <= (e.minute or 0) < b]
+            row[f"{side}_xg"] = round(sum(e.xg or 0 for e in sel if e.event_type == "shot"), 2)
+            row[f"{side}_shots"] = sum(1 for e in sel if e.event_type == "shot")
+            row[f"{side}_xt"] = round(sum(v for v in (_xt_added(model, e) for e in sel) if v and v > 0), 2)
+            row[f"{side}_passes"] = sum(1 for e in sel if e.event_type == "pass")
+        tot = row["home_passes"] + row["away_passes"]
+        row["home_share"] = round(row["home_passes"] / tot * 100) if tot else None
+        row["away_share"] = 100 - row["home_share"] if tot else None
+        out.append(row)
+    return out
 
 
 def _length(e: Event) -> float:
@@ -233,9 +314,12 @@ def match_center(db: Session, match_id: int) -> dict:
         lineups[side][-1]["rating"] = rating(lineups[side][-1], st.get("minutes"), lineups[side][-1]["position"])
     for side in lineups:
         lineups[side].sort(key=lambda r: (not r["starter"], -(r["minutes"] or 0)))
+    assisters = _assisters(events, names)
     shots = [{"team": side, "player_id": e.player_id, "player": names.get(e.player_id), "period": e.period, "minute": e.minute,
               "second": e.second, "x": e.x, "y": e.y, "xg": e.xg, "outcome": (e.outcome or "").lower() or None,
-              "body_part": e.body_part, "situation": e.situation}
+              "body_part": e.body_part, "situation": e.situation, "under_pressure": _x(e).get("up"), "technique": _x(e).get("tech"),
+              "first_time": bool(_x(e).get("ft")), "one_on_one": bool(_x(e).get("oo")), "goal_y": _x(e).get("gy"), "goal_z": _x(e).get("gz"),
+              "freeze": _x(e).get("ff"), "assist_by": assisters.get(e.id)}
              for side in ("home", "away") for e in ev[side] if e.event_type == "shot" and e.x is not None]
     starters = {side: {r["player_id"] for r in lineups[side] if r["starter"]} or {r["player_id"] for r in lineups[side]} for side in lineups}
     defence = {side: [{"x": e.x, "y": e.y, "type": e.event_type, "won": succeeded(e), "player": names.get(e.player_id), "minute": e.minute}
@@ -249,6 +333,8 @@ def match_center(db: Session, match_id: int) -> dict:
         "available": bool(events), "events": len(events),
         "team_stats": _team_rows(ev, tms, goals, model),
         "momentum": momentum(ev, model, max([e.minute or 0 for e in events] or [90])) if events else [],
+        "segments": segments(ev, model) if events else [],
+        "enriched": enriched(events),
         "xt_model": {k: v for k, v in (model or {}).items() if k in ("available", "n_moves", "n_shots", "method", "limits", "reason")},
         "rating_formula": RATING_FORMULA,
         "shots": shots, "lineups": lineups,
@@ -261,9 +347,24 @@ def match_center(db: Session, match_id: int) -> dict:
             *[f"Aucun événement importé pour {cname.get(m.home_club_id if side == 'home' else m.away_club_id)} : ses indicateurs sont inconnus (—), "
               "pas nuls. Réimportez le match avec les événements des deux équipes." for side in ("home", "away") if events and not ev[side]],
             "xG : valeur du fournisseur, ou modèle ouvert pour les tirs codés en vidéo." if has_xg else "Aucun xG disponible pour ces tirs.",
+            None if not events or enriched(events) else "Données détaillées absentes (pression, types de passes, positions au moment du tir, fautes, arrêts) : "
+            "réimportez le match depuis l'Assistant IA, option « Réimporter les matchs déjà présents ».",
             "Possession : valeur importée (fournisseur ou estimation vidéo) ; les autres indicateurs sont recalculés à partir des événements.",
         ] if n],
     }
+
+
+def _assisters(events: list[Event], names: dict[int, str]) -> dict[int, str]:
+    """Shot id -> name of the player whose key pass (or assist) set it up: the last such pass of the same team before the shot."""
+    out, last = {}, {}
+    for e in sorted(events, key=lambda e: (e.period or 1, e.minute or 0, e.second or 0, e.id)):
+        if e.event_type == "pass" and _key_pass(e):
+            last[e.club_id] = (e, (e.minute or 0) * 60 + (e.second or 0))
+        elif e.event_type == "shot" and e.club_id in last:
+            p, t = last.pop(e.club_id)
+            if (e.minute or 0) * 60 + (e.second or 0) - t <= 15:
+                out[e.id] = names.get(p.player_id)
+    return out
 
 
 def highlights(evs: list[Event], chain_of: dict[int, int | None]) -> list[dict]:
@@ -286,6 +387,8 @@ def highlights(evs: list[Event], chain_of: dict[int, int | None]) -> list[dict]:
             kind = ("high_regain", "Récupération haute")
         elif e.event_type == "tackle" and succeeded(e):
             kind = ("tackle", "Tacle gagné")
+        elif e.event_type == "keeper" and _x(e).get("gk") == "save":
+            kind = ("save", "Arrêt")
         if kind:
             out.append({"id": e.id, "kind": kind[0], "label": kind[1], "period": e.period, "minute": e.minute, "second": e.second,
                         "t": (e.minute or 0) * 60 + (e.second or 0), "x": e.x, "y": e.y, "end_x": e.end_x, "end_y": e.end_y,
@@ -298,7 +401,8 @@ def match_player(db: Session, match_id: int, player_id: int) -> dict:
     names = {p.id: p.name for p in db.scalars(select(Player))}
     if not evs:
         return {"available": False, "player": names.get(player_id), "reason": "Aucune action localisée pour ce joueur dans ce match."}
-    return {"available": True, "player": names.get(player_id), "line": _player_line(evs, train_xt(db)), "heatmaps": heatmaps(evs),
+    return {"available": True, "player": names.get(player_id), "line": _player_line(evs, train_xt(db)), "detail": detail_line(evs),
+            "enriched": enriched(evs), "heatmaps": heatmaps(evs),
             "passes": pass_map(evs, names), "shots": shot_map(evs), "defensive": defensive_map(evs), "events": len(evs),
             "points": [{"x": round(e.x, 1), "y": round(e.y, 1), "type": e.event_type, "minute": e.minute} for e in evs if e.x is not None],
             "highlights": highlights(evs, {x["id"]: x["chain"] for x in match_events(db, match_id)["events"]})}

@@ -7,6 +7,7 @@ Every number here is either copied from StatsBomb (xG, outcomes, locations) or c
 """
 from __future__ import annotations
 
+import json
 import math
 from collections import defaultdict
 
@@ -60,6 +61,19 @@ def _progressive(x, y, ex, ey):
     if x < 50 <= ex:
         return gain >= 15
     return gain >= 10
+
+
+GK_KIND = {"Shot Saved": "save", "Shot Saved Off Target": "save", "Shot Saved to Post": "save", "Saved to Post": "save",
+           "Penalty Saved": "save", "Penalty Saved to Post": "save", "Goal Conceded": "conceded", "Penalty Conceded": "conceded",
+           "Collected": "claim", "Punch": "punch", "Smother": "smother", "Keeper Sweeper": "sweeper"}
+PASS_KIND = {"Corner": "corner", "Free Kick": "free_kick", "Throw-in": "throw_in", "Goal Kick": "goal_kick", "Kick Off": "kick_off"}
+
+
+def _freeze(ff) -> list | None:
+    """Shot freeze frame (StatsBomb): [x, y, teammate 0/1, goalkeeper 0/1] per visible player, platform coordinates."""
+    out = [[sx(p["location"][0]), sy(p["location"][1]), int(bool(p.get("teammate"))), int((p.get("position") or {}).get("name") == "Goalkeeper")]
+           for p in ff or [] if p.get("location")]
+    return out or None
 
 
 def _in_box(x, y):
@@ -143,9 +157,17 @@ def convert_match(match: dict, events: list[dict], lineups: list[dict], competit
                 tm["Box Entries"] += 1
             if x is not None and x < 60:
                 tm["_own60_passes"] += 1
+            tech = (p.get("technique") or {}).get("name")
+            xa = xg_by_shot.get(p.get("assisted_shot_id")) if p.get("assisted_shot_id") else None
+            ext = {"h": {"Ground Pass": "ground", "Low Pass": "low", "High Pass": "high"}.get((p.get("height") or {}).get("name")),
+                   "pt": PASS_KIND.get((p.get("type") or {}).get("name"), "open"), "cr": int(bool(p.get("cross"))),
+                   "tb": int(bool(p.get("through_ball")) or tech == "Through Ball"), "sw": int(bool(p.get("switch"))),
+                   "cb": int(bool(p.get("cut_back"))), "aw": int(bool(p.get("aerial_won")))}
+            if xa:
+                ext["xa"] = round(xa, 4)
             ev = {"Type": "pass", "End X": ex, "End Y": ey, "Outcome": "complete" if ok else "incomplete",
                   "Recipient": (p.get("recipient") or {}).get("name"), "Key Pass": int(kp),
-                  "Assist": int(bool(p.get("goal_assist")))}
+                  "Assist": int(bool(p.get("goal_assist"))), "_x": ext}
         elif t == "Shot":
             s = e["shot"]
             o = s["outcome"]["name"]
@@ -166,6 +188,16 @@ def convert_match(match: dict, events: list[dict], lineups: list[dict], competit
                   "Body Part": {"Head": "head", "Left Foot": "left_foot", "Right Foot": "right_foot"}.get(body, "other"),
                   "Situation": {"Penalty": "penalty", "Free Kick": "set_piece", "Corner": "set_piece"}.get(
                       s["type"]["name"], "counter" if (e.get("play_pattern") or {}).get("name") == "From Counter" else "open_play")}
+            end = s.get("end_location") or []
+            ext = {"tech": (s.get("technique") or {}).get("name"), "ft": int(bool(s.get("first_time"))), "oo": int(bool(s.get("one_on_one"))),
+                   "aw": int(bool(s.get("aerial_won")))}
+            if len(end) >= 2 and o != "Blocked":
+                ext["gy"] = end[1]
+                if len(end) >= 3:
+                    ext["gz"] = end[2]
+            if ff := _freeze(s.get("freeze_frame")):
+                ext["ff"] = ff
+            ev["_x"] = ext
         elif t == "Carry":
             c = e["carry"]
             ex, ey = sx(c["end_location"][0]), sy(c["end_location"][1])
@@ -209,7 +241,7 @@ def convert_match(match: dict, events: list[dict], lineups: list[dict], competit
             if (e.get("clearance") or {}).get("aerial_won"):
                 add(pname, "Aerials"); add(pname, "Aerials Won")
                 team[tname]["Aerials"] += 1; team[tname]["Aerials Won"] += 1
-            ev = {"Type": "clearance"}
+            ev = {"Type": "clearance", "_x": {"aw": int(bool((e.get("clearance") or {}).get("aerial_won")))}}
         elif t == "Pressure":
             add(pname, "Pressures")
             ev = {"Type": "pressure"}
@@ -219,6 +251,14 @@ def convert_match(match: dict, events: list[dict], lineups: list[dict], competit
         elif t == "Foul Committed":
             if x is not None and x >= 40:
                 team[tname]["_def_actions_high"] += 1
+            card = ((e.get("foul_committed") or {}).get("card") or {}).get("name")
+            ev = {"Type": "foul", "_x": {"card": card} if card else {}}
+        elif t == "Foul Won":
+            ev = {"Type": "foul_won"}
+        elif t == "Goal Keeper":
+            kind = GK_KIND.get(((e.get("goalkeeper") or {}).get("type") or {}).get("name"))
+            if kind:
+                ev = {"Type": "keeper", "_x": {"gk": kind}}
         elif t == "Dispossessed":
             ev = {"Type": "dispossessed"}
         elif t == "Miscontrol":
@@ -229,6 +269,8 @@ def convert_match(match: dict, events: list[dict], lineups: list[dict], competit
             add(pname, "Errors")
             ev = {"Type": "error"}
         if ev and x is not None and (event_teams is None or tname in event_teams):
+            ext = {"up": int(bool(e.get("under_pressure"))), **{k: v for k, v in (ev.pop("_x", None) or {}).items() if v not in (None, 0)}}
+            ev["Extra"] = json.dumps(ext, separators=(",", ":"))
             rows_ev.append({"Date": date, "Team": tname, "Opponent": away if tname == home else home,
                             "Venue": "Home" if tname == home else "Away", "Period": e.get("period"),
                             "Minute": e.get("minute"), "Second": e.get("second"), "Player": pname, "X": x, "Y": y, **ev})

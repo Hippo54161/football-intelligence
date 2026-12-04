@@ -56,6 +56,7 @@ function StatsBombUpdater() {
   const [matches, setMatches] = useState<Any[]>([])
   const [team, setTeam] = useState('')
   const [eventsFor, setEventsFor] = useState<'team' | 'all'>('all')
+  const [force, setForce] = useState(false)
   const [log, setLog] = useState<string[]>([])
   const [pct, setPct] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -78,12 +79,12 @@ function StatsBombUpdater() {
       try {
         const [events, lineups] = await Promise.all([
           fetch(`${SB}/events/${m.match_id}.json`).then((r) => r.json()), fetch(`${SB}/lineups/${m.match_id}.json`).then((r) => r.json())])
-        for (const e of events) { if (e.shot) delete e.shot.freeze_frame; if (e.tactics) delete e.tactics.lineup; delete e.related_events }
+        for (const e of events) { if (e.tactics) delete e.tactics.lineup; delete e.related_events }
         const r = await api.post('/connectors/statsbomb/match', {
           match: m, events, lineups, competition: comp.competition_name, season: comp.season_name,
-          event_teams: eventsFor === 'team' && team ? [team] : null,
+          event_teams: eventsFor === 'team' && team ? [team] : null, force,
         })
-        if (r.status === 'already_imported') { skipped++; setLog((l) => [...l, `= ${label} (déjà importé)`]) } else { ok++; setLog((l) => [...l, `✓ ${label}`]) }
+        if (r.status === 'already_imported') { skipped++; setLog((l) => [...l, `= ${label} (déjà importé)`]) } else { ok++; setLog((l) => [...l, `${force ? '↻' : '✓'} ${label}`]) }
       } catch (e) { setLog((l) => [...l, `✗ ${label} : ${String(e)}`]) }
       setPct(Math.round(((i + 1) / chosen.length) * 100))
     }
@@ -99,6 +100,7 @@ function StatsBombUpdater() {
           {teams.map((t) => <option key={t}>{t}</option>)}</select></label>
         <label>Événements localisés (cartes)<select id="sb-events" value={eventsFor} onChange={(e) => setEventsFor(e.target.value as 'team' | 'all')}>
           <option value="all">Pour les deux équipes (Match Center complet)</option><option value="team">Seulement pour l'équipe choisie</option></select></label>
+        <label className="check"><input id="sb-force" type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> Réimporter les matchs déjà présents (remplace leurs données par la version détaillée : pression, positions au moment des tirs, fautes, arrêts)</label>
       </div>
       <div className="actions">
         <button className="btn" disabled={!chosen.length || busy} onClick={run}>{busy ? `Import… ${pct} %` : `Importer ${chosen.length || ''} match(s)`}</button>

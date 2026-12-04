@@ -7,6 +7,7 @@ import { DefensiveMapView, mx, my, PassMapView, ShotMapView } from '../pitch'
 import { DensityLayer, RealPitch as Pitch } from '../viz/RealPitch'
 import { zones } from '../viz/density'
 import EventExplorer from './match/EventExplorer'
+import { GoalMouth, PlayerDetail, Segments, ShotDetail } from './match/Advanced'
 import { Card, Empty, Limits } from '../ui'
 
 type Side = 'home' | 'away'
@@ -95,6 +96,7 @@ function Overview({ d }: { d: Any }) {
   return (
     <>
       <Card title="Dynamique du match (momentum)" span={3}><Momentum d={d} /></Card>
+      <Card title="Match par tranches de 15 minutes" span={3}><Segments d={d} /></Card>
       <Card title="Comparatif des équipes" span={2}>
         <div className="cmp">
           <div className="cmp-head"><span style={{ color: TEAM_COLOR.home }}>{d.match.home.name}</span><span /><span style={{ color: TEAM_COLOR.away }}>{d.match.away.name}</span></div>
@@ -182,7 +184,7 @@ function Shots({ d }: { d: Any }) {
           <span><i className="sw" style={{ background: TEAM_COLOR.away }} />{d.match.away.name} ← attaque à gauche</span>
           <span className="muted">plein = but · vide = occasion manquée · taille = xG</span>
         </div>
-        {sel && <p className="small detail">{sel.minute}' · <b>{sel.player}</b> · xG {sel.xg != null ? fmt(sel.xg, 2) : '—'} · {OUTCOME[sel.outcome] ?? sel.outcome} · {sel.body_part ?? ''} · {sel.situation ?? ''}</p>}
+        <p className="small muted">Cliquez sur un tir pour voir la position de tous les joueurs au moment de la frappe.</p>
       </Card>
       <Card title={`Tous les tirs (${list.length})`}>
         <div className="coded-list">
@@ -196,6 +198,10 @@ function Shots({ d }: { d: Any }) {
             </div>))}
         </div>
       </Card>
+      <Card title={sel ? `Tir de ${sel.player ?? '?'} à ${sel.minute}'${String(sel.second ?? 0).padStart(2, '0')} : situation au moment de la frappe` : 'Situation au moment de la frappe'} span={2}>
+        {sel ? <ShotDetail s={sel} d={d} /> : <Empty>Choisissez un tir sur la carte ou dans la liste.</Empty>}
+      </Card>
+      <Card title="Placement des tirs dans le but"><GoalMouth d={d} sel={sel} onPick={setSel} /></Card>
     </>
   )
 }
@@ -263,6 +269,7 @@ function PlayerPanel({ mid, pid, side, d }: { mid: number; pid: number; side: Si
         <div className="stats">{tiles.map(([k, v]) => <div key={k} className="stat"><div className="stat-l">{k}</div><div className="stat-v" style={{ fontSize: 18 }}>{v}</div></div>)}</div>
       </Card>
       <Highlights mid={mid} items={p.highlights ?? []} color={TEAM_COLOR[side]} />
+      <PlayerDetail p={p} color={TEAM_COLOR[side]} />
       <Card title="Heatmap">
         <div className="chips">{layers.filter(([, v]) => v.n > 0).map(([k, v]) => <button key={k} className={`chip ${layer === k ? 'on' : ''}`} onClick={() => setLayer(k)}>{v.label} ({v.n})</button>)}</div>
         <Pitch title={`Heatmap ${p.player}`}><DensityLayer points={(p.points ?? []).filter((q: Any) => LAYER_TYPES[layer]?.(q.type) ?? true).map((q: Any) => [q.x, q.y])} sigma={4} /></Pitch>
@@ -435,7 +442,7 @@ function Lineups({ d }: { d: Any }) {
   )
 }
 
-const HL_ICON: Record<string, string> = { goal: '⚽', big_chance: '◎', shot: '○', assist: '🅰', key_pass: '🔑', box_entry: '➜', dribble: '⤳', high_regain: '⬆', tackle: '✕' }
+const HL_ICON: Record<string, string> = { goal: '⚽', big_chance: '◎', shot: '○', assist: '🅰', key_pass: '🔑', box_entry: '➜', dribble: '⤳', high_regain: '⬆', tackle: '✕', save: '🧤' }
 
 function Highlights({ mid, items, color }: { mid: number; items: Any[]; color: string }) {
   const [sel, setSel] = useState<Any | null>(items.find((h) => h.kind === 'goal') ?? items[0] ?? null)

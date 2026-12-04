@@ -6,6 +6,8 @@ from that row and the problem is recorded in the file's issue list.
 """
 from __future__ import annotations
 
+import json
+
 from pathlib import Path
 
 import pandas as pd
@@ -242,6 +244,7 @@ EVENT_EXTRA = {
     "situation": ("situation", "playpattern", "phasedejeu"),
     "assist": ("assist", "goalassist", "passedecisive"),
     "key_pass": ("keypass", "shotassist", "passecle"),
+    "extra_json": ("extra", "extrajson"),
 }
 
 
@@ -252,6 +255,19 @@ def _truthy(v) -> bool:
         return True
     n = to_number(v)
     return bool(n) and n > 0
+
+
+def _extra(row, extra_cols) -> dict | None:
+    out = {k: True for k in ("assist", "key_pass") if k in extra_cols and _truthy(_val(row, extra_cols[k]))}
+    raw = _val(row, extra_cols.get("extra_json")) if "extra_json" in extra_cols else None
+    if raw:
+        try:
+            more = json.loads(raw)
+            if isinstance(more, dict):
+                out.update(more)
+        except (ValueError, TypeError):
+            pass
+    return out or None
 
 
 def _event_extra_cols(columns) -> dict[str, str]:
@@ -345,7 +361,7 @@ def import_events(db: Session, rec: ImportedFile, df: pd.DataFrame, ident: dict,
                      end_x=to_number(_val(row, extra_cols.get("end_x"))), end_y=to_number(_val(row, extra_cols.get("end_y"))),
                      xg=to_number(_val(row, extra_cols.get("xg"))), body_part=_val(row, extra_cols.get("body_part")),
                      situation=_val(row, extra_cols.get("situation")),
-                     extra={k: True for k in ("assist", "key_pass") if k in extra_cols and _truthy(_val(row, extra_cols[k]))} or None,
+                     extra=_extra(row, extra_cols),
                      source_file_id=rec.id))
         imported += 1
     rec.status = "failed" if imported == 0 else ("partial" if issues else "processed")

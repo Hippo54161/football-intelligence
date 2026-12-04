@@ -102,3 +102,41 @@ def test_player_highlights():
     assert [h["kind"] for h in h9] == ["goal"] and h9[0]["chain"] is not None and h9[0]["minute"] == 21
     h10 = [h["kind"] for h in c.get(f"/api/matches/{mid}/players/{ten['player_id']}").json()["highlights"]]
     assert "key_pass" in h10
+
+
+def test_enriched_statsbomb_details_and_reimport_without_duplicates():
+    match = {**MATCH, "match_id": 777009, "home_team": {"home_team_name": "EN Home", "managers": []},
+             "away_team": {"away_team_name": "EN Away", "managers": []}, "home_score": 1, "away_score": 0}
+    pos = lambda p: [{"position": p, "from": "00:00", "to": None, "start_reason": "Starting XI"}]  # noqa: E731
+    lineups = [{**LINEUPS[0], "team_name": "EN Home", "lineup": [{"player_name": "EN Nine", "jersey_number": 9, "cards": [], "positions": pos("Center Forward")},
+                                                                   {"player_name": "EN Ten", "jersey_number": 10, "cards": [], "positions": pos("Center Attacking Midfield")}]},
+               {**LINEUPS[1], "team_name": "EN Away", "lineup": [{"player_name": "EN Keeper", "jersey_number": 1, "cards": [], "positions": pos("Goalkeeper")}]}]
+    events = [
+        _ev("p1", "Pass", "EN Home", "EN Ten", [60, 40], minute=20, under_pressure=True, **{"pass": {
+            "end_location": [100, 30], "recipient": {"name": "EN Nine"}, "height": {"name": "Ground Pass"}, "through_ball": True,
+            "shot_assist": True, "assisted_shot_id": "s1"}}),
+        _ev("s1", "Shot", "EN Home", "EN Nine", [108, 38], minute=20, shot={
+            "statsbomb_xg": 0.4, "outcome": {"name": "Goal"}, "type": {"name": "Open Play"}, "body_part": {"name": "Right Foot"},
+            "end_location": [120, 41.5, 1.2], "first_time": True,
+            "freeze_frame": [{"location": [118, 40], "teammate": False, "position": {"name": "Goalkeeper"}},
+                             {"location": [112, 37], "teammate": False, "position": {"name": "Center Back"}}]}),
+        _ev("g1", "Goal Keeper", "EN Away", "EN Keeper", [2, 40], minute=20, goalkeeper={"type": {"name": "Goal Conceded"}}),
+        _ev("g2", "Goal Keeper", "EN Away", "EN Keeper", [3, 42], minute=50, goalkeeper={"type": {"name": "Shot Saved"}}),
+        _ev("f1", "Foul Committed", "EN Away", "EN Keeper", [70, 40], minute=30, foul_committed={"card": {"name": "Yellow Card"}}),
+    ]
+    body = {"match": match, "events": events, "lineups": lineups, "competition": "EN Cup", "season": "2022"}
+    assert c.post("/api/connectors/statsbomb/match", json=body).json()["status"] == "imported"
+    assert c.post("/api/connectors/statsbomb/match", json={**body, "force": True}).json()["status"] == "imported"
+    mid = next(x["id"] for x in c.get("/api/match-center/matches").json() if x["home"] == "EN Home")
+    mc = c.get(f"/api/matches/{mid}/center").json()
+    assert mc["enriched"] is True and mc["events"] == 5        # re-import replaced the rows, no duplicates
+    shot = mc["shots"][0]
+    assert shot["freeze"] and len(shot["freeze"]) == 2 and shot["freeze"][0][3] == 1
+    assert shot["goal_y"] == 41.5 and shot["goal_z"] == 1.2 and shot["first_time"] and shot["assist_by"] == "EN Ten"
+    keeper = next(p for p in mc["lineups"]["away"] if p["name"] == "EN Keeper")
+    d = c.get(f"/api/matches/{mid}/players/{keeper['player_id']}").json()["detail"]
+    assert d["gk_saves"] == 1 and d["gk_conceded"] == 1 and d["gk_save_pct"] == 50 and d["fouls"] == 1 and d["cards"] == ["Yellow Card"]
+    ten = next(p for p in mc["lineups"]["home"] if p["name"] == "EN Ten")
+    d = c.get(f"/api/matches/{mid}/players/{ten['player_id']}").json()["detail"]
+    assert d["xa"] == 0.4 and d["through_balls"] == 1 and d["passes_under_pressure"] == 1 and d["pressure_pass_pct"] == 100
+    assert mc["segments"][1]["home_xg"] == 0.4

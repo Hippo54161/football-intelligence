@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from . import video as video_engine
@@ -15,7 +15,7 @@ from .analytics.events_engine import Filters, player_maps, public_xt, train_xt
 from .analytics.player_suite import build_report, compare, llm_rewrite, similar_to_reference, tactical_fit
 from .analytics.ratings import ROLE_COMPETENCES, ROLE_LABELS, compare_periods, ratings, timeline
 from .db import get_db
-from .models import Event, GpsSession, ImportedFile, Player, PlayerStat, VideoAsset, VideoTag
+from .models import Event, GpsSession, ImportedFile, Player, PlayerStat, TeamMatchStat, VideoAsset, VideoTag
 from .reports import table_export, written_report_pdf
 
 router = APIRouter(prefix="/api")
@@ -319,6 +319,11 @@ def import_statsbomb_match(db: Session, match: dict, events: list[dict], lineups
             if (f.meta or {}).get("statsbomb_match_id") == mid] if mid is not None else []
     if done and not force:
         return {"match_id": mid, "status": "already_imported", "files": [f.id for f in done]}
+    for f in done:   # re-import: replace the previous rows of this match, never duplicate them
+        for model in (PlayerStat, TeamMatchStat, Event):
+            db.execute(delete(model).where(model.source_file_id == f.id))
+        db.delete(f)
+    db.flush()
     season = season_label(season)
     frames = convert_match(match, events, lineups, competition, season, event_teams)
     out = {"match_id": mid, "status": "imported", "rows": {}}
