@@ -74,3 +74,19 @@ def test_match_events_and_sequences():
     assert away_int["chain"] != evs[0]["chain"] or away_int["team"] == evs[0]["team"]
     center = c.get(f"/api/matches/{mid}/center").json()
     assert len(center["points"]["home"]) >= 6
+
+
+def test_ratings_momentum_and_extended_stats():
+    from app.analytics.match_center import rating
+    base = {"goals": 0, "assists": 0, "xg": None, "key_passes": 0, "xt": None, "dribbles_ok": 0, "tackles_won": 0, "interceptions": 0,
+            "recoveries": 0, "lost": 0, "passes": 0, "pass_pct": None}
+    assert rating(base, 90) == 6.0 and rating(base, 10) is None
+    assert rating({**base, "goals": 2, "xg": 1.0}, 90) == 8.6
+    assert rating({**base, "goals": 9}, 90) == 10.0 and rating({**base, "lost": 200}, 90) == 3.0
+    mid = next(x["id"] for x in c.get("/api/match-center/matches").json() if x["home"] == "MC Home")
+    mc = c.get(f"/api/matches/{mid}/center").json()
+    assert mc["momentum"][21]["home"] > 0 and mc["momentum"][21]["net"] > 0      # the goal at 21'
+    assert all(p.get("rating") is not None for p in mc["lineups"]["home"])
+    keys = {s["key"] for s in mc["team_stats"]}
+    assert {"box_touches", "shots_in_box_pct", "avg_shot_distance", "long_balls"} <= keys
+    assert "Note FI" in mc["rating_formula"]

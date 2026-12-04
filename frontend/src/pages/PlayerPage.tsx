@@ -6,6 +6,7 @@ import { DownloadButton } from '../download'
 import { friendlyError, hasKey } from '../ai/claude'
 import { writeReport } from '../ai/report'
 import { saveBlob } from '../engine'
+import { Pizza } from '../viz/Pizza'
 import { Card, Claims, Confidence, Empty, Exports, Limits, MetricTable, PercentileBar } from '../ui'
 import CompareTab from './player/Compare'
 import { GpsTracking, PhysicalPerformance } from './player/Physical'
@@ -174,6 +175,10 @@ function Technical({ r, rt, playerId }: { r: Any; rt: Any; playerId: number }) {
             {c.note && <div className="small note">{c.note}</div>}
             {c.ai_estimate && <div className="small ai-est" title={c.ai_estimate.note}><span className="dc dc-ai_generated">IA vidéo</span> {c.ai_estimate.score}/100 · {c.ai_estimate.observations} situation(s)</div>}
           </div>))}</div>
+      </Card>
+      <Card title="Profil percentile (par 90 minutes, même poste)" span={3}>
+        <Pizza metrics={r.statistical_profile ?? []} />
+        <p className="small muted">Comparé aux joueurs du même groupe de postes ayant au moins {r.comparison?.min_minutes ?? 450} minutes ({r.comparison?.pool_size ?? 0} joueurs) dans les données importées : ce ne sont pas des percentiles de championnat complet si seuls quelques matchs sont importés.</p>
       </Card>
       <Card title="Indicateurs techniques (statistiques)"><MetricTable rows={r.technical.metrics} /><div className="muted small">{r.technical.note}</div></Card>
       <Card title="Analyse offensive" ><MetricTable rows={r.offense.metrics.slice(0, 14)} /><Claims items={r.offense.claims} /></Card>

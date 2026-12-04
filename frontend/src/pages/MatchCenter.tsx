@@ -1,7 +1,7 @@
 /* Match Center: one match, both teams — scoreboard, team comparison, xG flow, shot map, lineups with
    per-player maps (heatmap, completed/missed passes, shots, defensive actions), pass networks, defence. */
 import { useEffect, useMemo, useState } from 'react'
-import { CartesianGrid, Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, fmt, type Any } from '../api'
 import { DefensiveMapView, mx, my, PassMapView, ShotMapView } from '../pitch'
 import { DensityLayer, RealPitch as Pitch } from '../viz/RealPitch'
@@ -10,7 +10,7 @@ import EventExplorer from './match/EventExplorer'
 import { Card, Empty, Limits } from '../ui'
 
 type Side = 'home' | 'away'
-type Tab = 'overview' | 'explorer' | 'shots' | 'players' | 'networks' | 'defence'
+type Tab = 'overview' | 'lineups' | 'explorer' | 'shots' | 'players' | 'networks' | 'defence'
 const TEAM_COLOR: Record<Side, string> = { home: 'var(--cat-1)', away: 'var(--cat-2)' }
 const OUTCOME: Record<string, string> = { goal: 'But', saved: 'Arrêté', off_target: 'Non cadré', blocked: 'Contré' }
 const DEF_LABEL: Record<string, string> = { tackle: 'Tacle', interception: 'Interception', recovery: 'Récupération', clearance: 'Dégagement',
@@ -50,7 +50,7 @@ function MatchView({ mid }: { mid: number }) {
   if (!d) return <Card span={3}><div className="loading">Chargement du match…</div></Card>
   const m = d.match
   const xg = (side: Side) => d.team_stats.find((s: Any) => s.key === 'xg')?.[side]
-  const TABS: [Tab, string][] = [['overview', 'Vue d\'ensemble'], ['explorer', 'Explorateur d\'actions'], ['shots', 'Tirs & xG'], ['players', 'Joueurs'], ['networks', 'Réseaux de passes'], ['defence', 'Défense & pressing']]
+  const TABS: [Tab, string][] = [['overview', 'Vue d\'ensemble'], ['lineups', 'Compositions & notes'], ['explorer', 'Explorateur d\'actions'], ['shots', 'Tirs & xG'], ['players', 'Joueurs'], ['networks', 'Réseaux de passes'], ['defence', 'Défense & pressing']]
   return (
     <>
       <section className="card scoreboard" style={{ gridColumn: 'span 12' }}>
@@ -66,6 +66,7 @@ function MatchView({ mid }: { mid: number }) {
       </section>
       {!d.available && <Card span={3}><Empty>Aucun événement localisé pour ce match.</Empty></Card>}
       {d.available && tab === 'overview' && <Overview d={d} />}
+      {d.available && tab === 'lineups' && <Lineups d={d} />}
       {d.available && tab === 'explorer' && <EventExplorer mid={mid} home={m.home.name} away={m.away.name} />}
       {d.available && tab === 'shots' && <Shots d={d} />}
       {d.available && tab === 'players' && <Players d={d} mid={mid} />}
@@ -79,6 +80,7 @@ function MatchView({ mid }: { mid: number }) {
 function Overview({ d }: { d: Any }) {
   return (
     <>
+      <Card title="Dynamique du match (momentum)" span={3}><Momentum d={d} /></Card>
       <Card title="Comparatif des équipes" span={2}>
         <div className="cmp">
           <div className="cmp-head"><span style={{ color: TEAM_COLOR.home }}>{d.match.home.name}</span><span /><span style={{ color: TEAM_COLOR.away }}>{d.match.away.name}</span></div>
@@ -185,6 +187,7 @@ function Shots({ d }: { d: Any }) {
 }
 
 const COLS: [string, string, (p: Any) => string][] = [
+  ['rating', 'Note', (p) => (p.rating != null ? fmt(p.rating, 1) : '—')],
   ['min', 'Min', (p) => String(p.minutes ?? '—')],
   ['passes', 'Passes', (p) => `${p.passes_ok}/${p.passes}`],
   ['pass_pct', '%', (p) => (p.pass_pct != null ? `${p.pass_pct}` : '—')],
@@ -326,5 +329,88 @@ function ZoneShares({ points }: { points: [number, number][] }) {
       <span>Couloir gauche / axe / droit : <b>{z.lanes[0]} %</b> · <b>{z.lanes[1]} %</b> · <b>{z.lanes[2]} %</b></span>
       <span className="muted">{points.length} actions localisées · attaque vers la droite · densité lissée (noyau gaussien ≈ 4,5 m)</span>
     </div>
+  )
+}
+
+function Momentum({ d }: { d: Any }) {
+  const goals = d.shots.filter((s: Any) => s.outcome === 'goal')
+  if (!d.momentum?.length) return <Empty>Pas d'événements pour calculer la dynamique.</Empty>
+  const max = Math.max(0.05, ...d.momentum.map((m: Any) => Math.abs(m.net)))
+  return (
+    <>
+      <ResponsiveContainer width="100%" height={190}>
+        <BarChart data={d.momentum} margin={{ top: 14, right: 8, left: 0, bottom: 0 }} barCategoryGap={1}>
+          <XAxis dataKey="minute" stroke="var(--text-muted)" fontSize={11} tickLine={false} interval={14} unit="'" />
+          <YAxis hide domain={[-max * 1.15, max * 1.15]} />
+          <ReferenceLine y={0} stroke="var(--border)" />
+          <Tooltip cursor={{ fill: 'var(--hover)' }} contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }}
+            labelFormatter={(l) => `${l}'`} formatter={(_, __, it: Any) => [`${d.match.home.name} ${fmt(it.payload.home, 2)} · ${d.match.away.name} ${fmt(it.payload.away, 2)}`, 'Menace (xT + xG)']} />
+          <Bar dataKey="net" isAnimationActive={false} radius={[2, 2, 2, 2]}>
+            {d.momentum.map((m: Any) => <Cell key={m.minute} fill={m.net >= 0 ? TEAM_COLOR.home : TEAM_COLOR.away} fillOpacity={0.35 + 0.65 * Math.min(1, Math.abs(m.net) / max)} />)}
+          </Bar>
+          {goals.map((g: Any, i: number) => <ReferenceDot key={i} x={g.minute} y={g.team === 'home' ? max * 1.05 : -max * 1.05} r={5} fill={TEAM_COLOR[g.team as Side]} stroke="#fff" />)}
+        </BarChart>
+      </ResponsiveContainer>
+      <div className="legend-row small">
+        <span><i className="sw" style={{ background: TEAM_COLOR.home }} />{d.match.home.name} (au-dessus)</span>
+        <span><i className="sw" style={{ background: TEAM_COLOR.away }} />{d.match.away.name} (en dessous)</span>
+        <span className="muted">● but · barre = différence de menace créée chaque minute (xT des passes et conduites réussies + xG des tirs), lissée sur 3 minutes</span>
+      </div>
+      {d.xt_model && !d.xt_model.available && <p className="small warn">Modèle xT indisponible ({d.xt_model.reason}) : seuls les xG des tirs alimentent la dynamique.</p>}
+    </>
+  )
+}
+
+const rateColor = (r: number | null) => (r == null ? '#666' : r >= 8 ? '#1f9d55' : r >= 7 ? '#7cb518' : r >= 6.5 ? '#d4a106' : r >= 6 ? '#d97706' : '#dc2626')
+
+function Lineups({ d }: { d: Any }) {
+  const all = [...d.lineups.home.map((p: Any) => ({ ...p, side: 'home' })), ...d.lineups.away.map((p: Any) => ({ ...p, side: 'away' }))]
+  const motm = all.filter((p) => p.rating != null).sort((a, b) => b.rating - a.rating)[0]
+  // starters at their average position (pass network nodes), home in the left half, away mirrored in the right half
+  const spot = (side: Side, pid: number) => {
+    const n = d.networks[side].nodes.find((x: Any) => x.player_id === pid)
+    if (!n) return null
+    return side === 'home' ? { x: n.x * 0.5, y: n.y } : { x: 100 - n.x * 0.5, y: 100 - n.y }
+  }
+  const last = (name: string) => name.split(' ').slice(-1)[0]
+  return (
+    <>
+      <Card title="Compositions et notes du match" span={3}>
+        <Pitch title="Compositions">
+          {(['home', 'away'] as Side[]).flatMap((side) => d.lineups[side].filter((p: Any) => p.starter).map((p: Any) => {
+            const s = spot(side, p.player_id)
+            if (!s) return null
+            const x = mx(s.x), y = my(s.y)
+            return (
+              <g key={`${side}${p.player_id}`}>
+                <circle cx={x} cy={y} r={2.3} fill={TEAM_COLOR[side]} stroke="#fff" strokeWidth={0.35}><title>{`${p.name} — note ${p.rating ?? '—'}`}</title></circle>
+                <text x={x} y={y + 0.8} className="lu-num">{p.shirt ?? ''}</text>
+                <rect x={x + 1.4} y={y - 3.6} width={4.4} height={2.3} rx={0.6} fill={rateColor(p.rating)} />
+                <text x={x + 3.6} y={y - 1.95} className="lu-rate">{p.rating != null ? fmt(p.rating, 1) : '–'}</text>
+                <text x={x} y={y + 4.6} className="lu-name">{last(p.name)}{motm && motm.player_id === p.player_id ? ' ★' : ''}</text>
+              </g>)
+          }))}
+        </Pitch>
+        <div className="legend-row small">
+          <span><i className="sw" style={{ background: TEAM_COLOR.home }} />{d.match.home.name}</span><span><i className="sw" style={{ background: TEAM_COLOR.away }} />{d.match.away.name}</span>
+          {motm && <span>★ Homme du match (meilleure note) : <b>{motm.name}</b> ({fmt(motm.rating, 1)})</span>}
+          <span className="muted">position = moyenne des passes données et reçues</span>
+        </div>
+      </Card>
+      {(['home', 'away'] as Side[]).map((side) => (
+        <Card key={side} title={`${d.match[side].name} : notes`} span={side === 'home' ? 2 : 1}>
+          <div className="rating-list">
+            {d.lineups[side].map((p: Any) => (
+              <div key={p.player_id} className={`rating-row${p.starter ? '' : ' sub'}`}>
+                <span className="rating-badge" style={{ background: rateColor(p.rating) }}>{p.rating != null ? fmt(p.rating, 1) : '–'}</span>
+                <span className="small">{p.shirt != null ? `${p.shirt} · ` : ''}<b>{p.name}</b>{p.starter ? '' : ' (entré)'}</span>
+                <span className="small muted">{p.position ?? ''} · {p.minutes ?? '?'}'</span>
+                <span className="small muted">{p.goals ? `${p.goals} but(s) ` : ''}{p.assists ? `${p.assists} passe(s) déc. ` : ''}{p.xt != null ? `xT ${fmt(p.xt, 2)}` : ''}</span>
+              </div>))}
+          </div>
+        </Card>))}
+      <Card title="Comment la note est calculée" span={3}><p className="small">{d.rating_formula}</p>
+        <p className="small muted">Note propre à l'application, calculée uniquement à partir des événements du match : elle ne reproduit la note d'aucun site tiers.</p></Card>
+    </>
   )
 }

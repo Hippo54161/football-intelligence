@@ -125,12 +125,19 @@ def comparison_pool(profiles: pd.DataFrame, group: str | None, min_minutes: floa
     return pool
 
 
+DERIVED_CATEGORY = {"pass_accuracy": "passing", "cross_accuracy": "passing", "dribble_success": "possession", "shot_accuracy": "offense",
+                    "xg_per_shot": "offense", "conversion_rate": "offense", "duel_win_rate": "defense", "aerial_win_rate": "defense",
+                    "tackle_success": "defense"}
+
+
 def metric_table(row: pd.Series, pool: pd.DataFrame, keys: list[str]) -> list[dict]:
     out = []
     for k in keys:
         if k not in row or pd.isna(row[k]):
             continue
-        out.append({"key": k, "label": metric_label(k), "value": round(float(row[k]), 3),
+        base = k[:-4] if k.endswith("_p90") else k
+        cat = PLAYER_BY_KEY[base].category if base in PLAYER_BY_KEY else DERIVED_CATEGORY.get(k, "general")
+        out.append({"key": k, "label": metric_label(k), "value": round(float(row[k]), 3), "category": cat,
                     "percentile": percentile_of(pool[k], float(row[k]), metric_higher_is_better(k)) if k in pool else None,
                     "pool_n": int(pool[k].notna().sum()) if k in pool else 0,
                     "higher_is_better": metric_higher_is_better(k)})

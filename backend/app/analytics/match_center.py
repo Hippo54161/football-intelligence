@@ -5,6 +5,7 @@ team-relative (each team attacking to the right); the front end mirrors the away
 """
 from __future__ import annotations
 
+import math
 from collections import Counter, defaultdict
 
 import numpy as np
@@ -12,7 +13,37 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Club, Event, Match, Player, PlayerStat, TeamMatchStat
-from .events_engine import DEFENSIVE, defensive_map, grid, heatmaps, in_box, is_progressive, pass_map, shot_map, succeeded
+from .events_engine import (DEFENSIVE, defensive_map, dist_to_goal, grid, heatmaps, in_box, is_progressive, pass_map, shot_map, succeeded,
+                            train_xt, xt_value)
+
+
+def _xt_added(model: dict | None, e: Event) -> float | None:
+    """Threat created by a completed pass or carry: xT(end) - xT(start). None when not applicable."""
+    if not model or not model.get("available") or e.event_type not in ("pass", "carry") or e.end_x is None or e.x is None:
+        return None
+    if e.event_type == "pass" and not succeeded(e):
+        return None
+    return xt_value(model, e.end_x, e.end_y) - xt_value(model, e.x, e.y)
+
+
+def _assist(e: Event) -> bool:
+    return bool((e.extra or {}).get("assist"))
+
+
+RATING_FORMULA = ("Note FI (formule ouverte, sur 10) = 6,0 + 1,0 × buts + 0,7 × passes décisives + 0,6 × xG + 0,15 × passes clés + 1,5 × xT créé "
+                  "+ 0,06 × dribbles réussis + 0,08 × (tacles gagnés + interceptions) + 0,03 × récupérations − 0,03 × ballons perdus "
+                  "+ (précision de passe − 80) / 100 si au moins 10 passes ; bornée entre 3 et 10 ; non calculée sous 15 minutes jouées.")
+
+
+def rating(line: dict, minutes: float | None) -> float | None:
+    if not minutes or minutes < 15:
+        return None
+    r = (6.0 + 1.0 * line["goals"] + 0.7 * line.get("assists", 0) + 0.6 * (line["xg"] or 0) + 0.15 * line["key_passes"]
+         + 1.5 * (line.get("xt") or 0) + 0.06 * line["dribbles_ok"] + 0.08 * (line["tackles_won"] + line["interceptions"])
+         + 0.03 * line["recoveries"] - 0.03 * line["lost"])
+    if line["passes"] >= 10 and line["pass_pct"] is not None:
+        r += (line["pass_pct"] - 80) / 100
+    return round(min(10.0, max(3.0, r)), 1)
 
 
 def _key_pass(e: Event) -> bool:
@@ -23,8 +54,9 @@ def _prog(e: Event) -> bool:
     return e.end_x is not None and e.x is not None and is_progressive(e.x, e.y, e.end_x, e.end_y)
 
 
-def _player_line(evs: list[Event]) -> dict:
+def _player_line(evs: list[Event], model: dict | None = None) -> dict:
     passes = [e for e in evs if e.event_type == "pass"]
+    xts = [v for v in (_xt_added(model, e) for e in evs) if v is not None]
     ok = [e for e in passes if succeeded(e)]
     shots = [e for e in evs if e.event_type == "shot"]
     xg = [e.xg for e in shots if e.xg is not None]
@@ -42,16 +74,20 @@ def _player_line(evs: list[Event]) -> dict:
         "recoveries": sum(1 for e in evs if e.event_type == "recovery"),
         "pressures": sum(1 for e in evs if e.event_type == "pressure"),
         "lost": sum(1 for e in evs if e.event_type in ("dispossessed", "miscontrol")) + (len(passes) - len(ok)),
+        "assists": sum(_assist(e) for e in passes),
+        "xt": round(sum(v for v in xts if v > 0), 3) if xts else None,
     }
 
 
-def _team_rows(ev: dict[str, list[Event]], tms: dict[str, dict], goals: dict[str, int | None]) -> list[dict]:
+def _team_rows(ev: dict[str, list[Event]], tms: dict[str, dict], goals: dict[str, int | None], model: dict | None = None) -> list[dict]:
     def per(side: str) -> dict:
         evs = ev[side]
         if not evs:   # no events imported for this team: unknown, never zero
             return {k: None for k in ("xg", "shots", "on_target", "big_chances", "xg_per_shot", "passes", "pass_pct", "progressive_passes",
                                       "final_third_passes", "box_entries", "dribbles_ok", "tackles_won", "interceptions", "recoveries",
-                                      "high_regains", "pressures", "_ft")} | {"goals": goals[side], "possession": (tms.get(side) or {}).get("possession")}
+                                      "high_regains", "pressures", "_ft", "xt", "deep_completions", "long_balls",
+                                      "long_balls_pct", "crosses", "box_touches", "shots_in_box_pct", "avg_shot_distance", "_def_high",
+                                      "_own_passes")} | {"goals": goals[side], "possession": (tms.get(side) or {}).get("possession")}
         passes = [e for e in evs if e.event_type == "pass"]
         ok = [e for e in passes if succeeded(e)]
         shots = [e for e in evs if e.event_type == "shot"]
@@ -74,9 +110,22 @@ def _team_rows(ev: dict[str, list[Event]], tms: dict[str, dict], goals: dict[str
             "recoveries": sum(1 for e in evs if e.event_type == "recovery"),
             "high_regains": sum(1 for e in evs if e.event_type in ("recovery", "interception") and e.x is not None and e.x >= 60),
             "pressures": sum(1 for e in evs if e.event_type == "pressure"),
+            "xt": round(sum(v for v in (_xt_added(model, e) for e in evs) if v is not None and v > 0), 2) if model and model.get("available") else None,
+            "deep_completions": sum(1 for e in ok if e.end_x is not None and dist_to_goal(e.end_x, e.end_y) <= 20 and not in_box(e.x, e.y)),
+            "long_balls": sum(1 for e in passes if e.end_x is not None and _length(e) >= 32),
+            "long_balls_pct": _pct([e for e in passes if e.end_x is not None and _length(e) >= 32]),
+            "crosses": (tms.get(side) or {}).get("crosses"),
+            "box_touches": sum(1 for e in evs if e.event_type in ("ball_receipt", "carry", "pass", "shot", "dribble") and e.x is not None and in_box(e.x, e.y)),
+            "shots_in_box_pct": round(sum(1 for e in shots if in_box(e.x, e.y)) / len(shots) * 100) if shots else None,
+            "avg_shot_distance": round(sum(dist_to_goal(e.x, e.y) for e in shots) / len(shots), 1) if shots else None,
+            "_def_high": sum(1 for e in evs if e.event_type in ("tackle", "interception") and e.x is not None and e.x >= 40),
+            "_own_passes": sum(1 for e in passes if e.x is not None and e.x < 60),
             "_ft": ft,
         }
     h, a = per("home"), per("away")
+    # PPDA: opponent passes in their own 60 % divided by our tackles + interceptions in the opponent's 60 %
+    for me, opp in ((h, a), (a, h)):
+        me["ppda"] = round(opp["_own_passes"] / me["_def_high"], 1) if me.get("_def_high") and opp.get("_own_passes") is not None else None
     tot = (h["_ft"] or 0) + (a["_ft"] or 0)
     both = h["_ft"] is not None and a["_ft"] is not None
     h["field_tilt"] = round(h["_ft"] / tot * 100) if tot and both else None
@@ -89,8 +138,43 @@ def _team_rows(ev: dict[str, list[Event]], tms: dict[str, dict], goals: dict[str
         ("final_third_passes", "Passes vers le dernier tiers"), ("box_entries", "Entrées dans la surface (passes)"),
         ("dribbles_ok", "Dribbles réussis"), ("tackles_won", "Tacles gagnés"), ("interceptions", "Interceptions"),
         ("recoveries", "Récupérations"), ("high_regains", "Récupérations hautes (≥ 60 % du terrain)"), ("pressures", "Pressings"),
+        ("xt", "xT créé (menace par passes et conduites)"), ("deep_completions", "Passes réussies à moins de 20 m du but"),
+        ("box_touches", "Ballons touchés dans la surface"), ("shots_in_box_pct", "Tirs dans la surface (%)"),
+        ("avg_shot_distance", "Distance moyenne des tirs (m)"), ("long_balls", "Longs ballons (≥ 32 m)"),
+        ("long_balls_pct", "Longs ballons réussis (%)"), ("crosses", "Centres"), ("ppda", "PPDA (passes adverses par action défensive, bas = pressing)"),
     ]
     return [{"key": k, "label": lab, "home": h[k], "away": a[k]} for k, lab in labels if h[k] is not None or a[k] is not None]
+
+
+def _length(e: Event) -> float:
+    """Pass length in metres."""
+    return math.hypot((e.end_x - e.x) * 1.05, (e.end_y - e.y) * 0.68)
+
+
+def _pct(passes: list[Event]) -> int | None:
+    return round(sum(1 for e in passes if succeeded(e)) / len(passes) * 100) if passes else None
+
+
+def momentum(ev: dict[str, list[Event]], model: dict | None, last: int) -> list[dict]:
+    """Per-minute threat (xT created by completed passes and carries + xG of shots) for each team, smoothed over
+    3 minutes; 'net' > 0 means the home side was the more dangerous."""
+    raw = {side: [0.0] * (last + 1) for side in ev}
+    for side, evs in ev.items():
+        for e in evs:
+            m = min(last, e.minute or 0)
+            if e.event_type == "shot":
+                raw[side][m] += e.xg or 0
+            else:
+                v = _xt_added(model, e)
+                if v and v > 0:
+                    raw[side][m] += v
+    out = []
+    for m in range(last + 1):
+        win = range(max(0, m - 1), min(last, m + 1) + 1)
+        h = sum(raw["home"][k] for k in win) / len(win)
+        a = sum(raw["away"][k] for k in win) / len(win)
+        out.append({"minute": m, "home": round(h, 3), "away": round(a, 3), "net": round(h - a, 3)})
+    return out
 
 
 def _network(evs: list[Event], names: dict[int, str], keep: set[int]) -> dict:
@@ -123,6 +207,7 @@ def match_center(db: Session, match_id: int) -> dict:
     players = {p.id: p for p in db.scalars(select(Player))}
     names = {pid: p.name for pid, p in players.items()}
     events = list(db.scalars(select(Event).where(Event.match_id == match_id).order_by(Event.period, Event.minute, Event.second)))
+    model = train_xt(db) if events else None
     ev = {"home": [e for e in events if e.club_id == m.home_club_id], "away": [e for e in events if e.club_id == m.away_club_id]}
     tms = {clubs[t.club_id]: (t.stats or {}) for t in db.scalars(select(TeamMatchStat).where(TeamMatchStat.match_id == match_id))
            if t.club_id in clubs}
@@ -139,7 +224,8 @@ def match_center(db: Session, match_id: int) -> dict:
         p = players.get(ln.player_id)
         lineups[side].append({"player_id": ln.player_id, "name": names.get(ln.player_id, "?"), "position": ln.position or (p.position if p else None),
                               "shirt": getattr(p, "shirt_number", None) if p else None, "minutes": st.get("minutes"),
-                              "starter": st.get("starts") in (1, 1.0, True), **_player_line(by_player.get(ln.player_id, []))})
+                              "starter": st.get("starts") in (1, 1.0, True), **_player_line(by_player.get(ln.player_id, []), model)})
+        lineups[side][-1]["rating"] = rating(lineups[side][-1], st.get("minutes"))
     for side in lineups:
         lineups[side].sort(key=lambda r: (not r["starter"], -(r["minutes"] or 0)))
     shots = [{"team": side, "player_id": e.player_id, "player": names.get(e.player_id), "period": e.period, "minute": e.minute,
@@ -156,7 +242,10 @@ def match_center(db: Session, match_id: int) -> dict:
                   "home": {"id": m.home_club_id, "name": cname.get(m.home_club_id)}, "away": {"id": m.away_club_id, "name": cname.get(m.away_club_id)},
                   "score": goals},
         "available": bool(events), "events": len(events),
-        "team_stats": _team_rows(ev, tms, goals),
+        "team_stats": _team_rows(ev, tms, goals, model),
+        "momentum": momentum(ev, model, max([e.minute or 0 for e in events] or [90])) if events else [],
+        "xt_model": {k: v for k, v in (model or {}).items() if k in ("available", "n_moves", "n_shots", "method", "limits", "reason")},
+        "rating_formula": RATING_FORMULA,
         "shots": shots, "lineups": lineups,
         "networks": {side: _network(ev[side], names, starters[side]) for side in ev},
         "defence": defence,
@@ -177,7 +266,7 @@ def match_player(db: Session, match_id: int, player_id: int) -> dict:
     names = {p.id: p.name for p in db.scalars(select(Player))}
     if not evs:
         return {"available": False, "player": names.get(player_id), "reason": "Aucune action localisée pour ce joueur dans ce match."}
-    return {"available": True, "player": names.get(player_id), "line": _player_line(evs), "heatmaps": heatmaps(evs),
+    return {"available": True, "player": names.get(player_id), "line": _player_line(evs, train_xt(db)), "heatmaps": heatmaps(evs),
             "passes": pass_map(evs, names), "shots": shot_map(evs), "defensive": defensive_map(evs), "events": len(evs),
             "points": [{"x": round(e.x, 1), "y": round(e.y, 1), "type": e.event_type, "minute": e.minute} for e in evs if e.x is not None]}
 
