@@ -30,16 +30,19 @@ def _assist(e: Event) -> bool:
     return bool((e.extra or {}).get("assist"))
 
 
-RATING_FORMULA = ("Note FI (formule ouverte, sur 10) = 6,0 + 1,0 × buts + 0,7 × passes décisives + 0,6 × xG + 0,15 × passes clés + 1,5 × xT créé "
-                  "+ 0,06 × dribbles réussis + 0,08 × (tacles gagnés + interceptions) + 0,03 × récupérations − 0,03 × ballons perdus "
-                  "+ (précision de passe − 80) / 100 si au moins 10 passes ; bornée entre 3 et 10 ; non calculée sous 15 minutes jouées.")
+RATING_FORMULA = ("Note FI (formule ouverte, sur 10) = 6,0 + 0,9 × buts hors penalty + 0,45 × penalties marqués + 0,6 × passes décisives "
+                  "+ 0,5 × xG hors penalty + 0,15 × passes clés + 1,0 × xT créé + 0,06 × dribbles réussis + 0,08 × (tacles gagnés + interceptions) "
+                  "+ 0,03 × récupérations − 0,03 × ballons perdus + (précision de passe − 80) / 100 si au moins 10 passes ; bornée entre 3 et 10 ; "
+                  "non calculée sous 15 minutes ni pour les gardiens (arrêts absents des événements).")
 
 
-def rating(line: dict, minutes: float | None) -> float | None:
-    if not minutes or minutes < 15:
+def rating(line: dict, minutes: float | None, position: str | None = None) -> float | None:
+    if not minutes or minutes < 15 or (position or "").upper() == "GK":
         return None
-    r = (6.0 + 1.0 * line["goals"] + 0.7 * line.get("assists", 0) + 0.6 * (line["xg"] or 0) + 0.15 * line["key_passes"]
-         + 1.5 * (line.get("xt") or 0) + 0.06 * line["dribbles_ok"] + 0.08 * (line["tackles_won"] + line["interceptions"])
+    pen = line.get("pen_goals", 0)
+    npxg = line.get("npxg") if line.get("npxg") is not None else (line["xg"] or 0)
+    r = (6.0 + 0.9 * (line["goals"] - pen) + 0.45 * pen + 0.6 * line.get("assists", 0) + 0.5 * (npxg or 0) + 0.15 * line["key_passes"]
+         + 1.0 * (line.get("xt") or 0) + 0.06 * line["dribbles_ok"] + 0.08 * (line["tackles_won"] + line["interceptions"])
          + 0.03 * line["recoveries"] - 0.03 * line["lost"])
     if line["passes"] >= 10 and line["pass_pct"] is not None:
         r += (line["pass_pct"] - 80) / 100
@@ -75,6 +78,8 @@ def _player_line(evs: list[Event], model: dict | None = None) -> dict:
         "pressures": sum(1 for e in evs if e.event_type == "pressure"),
         "lost": sum(1 for e in evs if e.event_type in ("dispossessed", "miscontrol")) + (len(passes) - len(ok)),
         "assists": sum(_assist(e) for e in passes),
+        "pen_goals": sum(1 for e in shots if (e.outcome or "") == "goal" and (e.situation or "") == "penalty"),
+        "npxg": round(sum(e.xg for e in shots if e.xg is not None and (e.situation or "") != "penalty"), 2) if xg else None,
         "xt": round(sum(v for v in xts if v > 0), 3) if xts else None,
     }
 
@@ -141,7 +146,7 @@ def _team_rows(ev: dict[str, list[Event]], tms: dict[str, dict], goals: dict[str
         ("xt", "xT créé (menace par passes et conduites)"), ("deep_completions", "Passes réussies à moins de 20 m du but"),
         ("box_touches", "Ballons touchés dans la surface"), ("shots_in_box_pct", "Tirs dans la surface (%)"),
         ("avg_shot_distance", "Distance moyenne des tirs (m)"), ("long_balls", "Longs ballons (≥ 32 m)"),
-        ("long_balls_pct", "Longs ballons réussis (%)"), ("crosses", "Centres"), ("ppda", "PPDA (passes adverses par action défensive, bas = pressing)"),
+        ("long_balls_pct", "Longs ballons réussis (%)"), ("crosses", "Centres"), ("ppda", "PPDA hors fautes (passes adverses par tacle/interception haut ; bas = pressing ; fautes non stockées, valeur plus haute que le PPDA usuel)"),
     ]
     return [{"key": k, "label": lab, "home": h[k], "away": a[k]} for k, lab in labels if h[k] is not None or a[k] is not None]
 
@@ -225,7 +230,7 @@ def match_center(db: Session, match_id: int) -> dict:
         lineups[side].append({"player_id": ln.player_id, "name": names.get(ln.player_id, "?"), "position": ln.position or (p.position if p else None),
                               "shirt": getattr(p, "shirt_number", None) if p else None, "minutes": st.get("minutes"),
                               "starter": st.get("starts") in (1, 1.0, True), **_player_line(by_player.get(ln.player_id, []), model)})
-        lineups[side][-1]["rating"] = rating(lineups[side][-1], st.get("minutes"))
+        lineups[side][-1]["rating"] = rating(lineups[side][-1], st.get("minutes"), lineups[side][-1]["position"])
     for side in lineups:
         lineups[side].sort(key=lambda r: (not r["starter"], -(r["minutes"] or 0)))
     shots = [{"team": side, "player_id": e.player_id, "player": names.get(e.player_id), "period": e.period, "minute": e.minute,
