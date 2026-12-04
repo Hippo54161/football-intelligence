@@ -21,7 +21,7 @@ export function Segments({ d }: { d: Any }) {
       <ResponsiveContainer width="100%" height={210}>
         <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2}>
           <CartesianGrid stroke="var(--grid)" vertical={false} />
-          <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={11} tickLine={false} />
+          <XAxis dataKey="label" stroke="var(--text-muted)" fontSize={10} tickLine={false} interval={0} />
           <YAxis stroke="var(--text-muted)" fontSize={11} tickLine={false} width={34} />
           <Tooltip cursor={{ fill: 'var(--hover)' }} contentStyle={TIP}
             formatter={(v: Any, k: Any, it: Any) => [`${fmt(v, 2)} xG (${it.payload[k === 'home_xg' ? 'home_shots' : 'away_shots']} tirs)`, k === 'home_xg' ? H : A]} />
@@ -29,7 +29,7 @@ export function Segments({ d }: { d: Any }) {
           <Bar dataKey="away_xg" fill={TEAM.away} radius={[4, 4, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
-      <div className="seg-share">
+      <div className="seg-share" style={{ gridTemplateColumns: `repeat(${rows.length}, 1fr)` }}>
         {rows.map((r: Any) => (
           <div key={r.label} title={`${r.label} : ${H} ${r.home_passes} passes, ${A} ${r.away_passes} passes`}>
             <div className="cmp-bar"><i style={{ width: `${r.home_share ?? 0}%`, background: TEAM.home }} /><i style={{ width: `${r.away_share ?? 0}%`, background: TEAM.away }} /></div>
@@ -63,7 +63,8 @@ export function ShotDetail({ s, d }: { s: Any; d: Any }) {
   const endY = s.goal_y != null ? (s.goal_y / 80) * 68 : null
   return (
     <>
-      <Pitch title={`Tir ${s.minute}' ${s.player ?? ''}`} tiltable={false}>
+      <Pitch key={`${s.minute}-${s.second}-${s.player}`} title={`Tir ${s.minute}' ${s.player ?? ''}`} tiltable={false}
+        initialView={{ x: Math.min(X, ...ff.map((p) => px(p[0]))) - 6 > 50 ? 50 : Math.max(-4, Math.min(X, ...ff.map((p) => px(p[0]))) - 6), cy: 34, w: 109 - Math.max(-4, Math.min(50, Math.min(X, ...ff.map((p) => px(p[0]))) - 6)) }}>
         <polygon points={`${X},${Y} 105,${34 - 3.66} 105,${34 + 3.66}`} fill="#fff" fillOpacity={0.12} stroke="#fff" strokeOpacity={0.35} strokeWidth={0.15} />
         {endY != null && s.outcome !== 'blocked' && <line x1={X} y1={Y} x2={105} y2={endY} stroke={TEAM[me]} strokeWidth={0.35} strokeDasharray="1 0.6" />}
         {ff.map((p, i) => {

@@ -8,12 +8,18 @@ export const px = (x: number) => (x * L) / 100
 export const py = (y: number) => (y * W) / 100
 const PAD = 4
 
-export function RealPitch({ children, title, height, tiltable = true, defaultTilt = false, onPitchClick }: {
+export function RealPitch({ children, title, height, tiltable = true, defaultTilt = false, onPitchClick, initialView }: {
   children?: ReactNode; title?: string; height?: number; tiltable?: boolean; defaultTilt?: boolean
   onPitchClick?: (x: number, y: number) => void
+  /** start zoomed on this region (pitch metres: left x, centre y, width) */
+  initialView?: { x: number; cy: number; w: number }
 }) {
   const ref = useRef<SVGSVGElement>(null)
-  const [vb, setVb] = useState({ x: -PAD, y: -PAD, w: L + 2 * PAD, h: W + 2 * PAD })
+  const [vb, setVb] = useState(() => {
+    if (!initialView) return { x: -PAD, y: -PAD, w: L + 2 * PAD, h: W + 2 * PAD }
+    const h = (initialView.w * (W + 2 * PAD)) / (L + 2 * PAD)
+    return { x: initialView.x, y: Math.min(W + PAD - h, Math.max(-PAD, initialView.cy - h / 2)), w: initialView.w, h }
+  })
   const [tilt, setTilt] = useState(defaultTilt)
   const drag = useRef<{ x: number; y: number; vb: typeof vb } | null>(null)
   const full = { x: -PAD, y: -PAD, w: L + 2 * PAD, h: W + 2 * PAD }

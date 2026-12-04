@@ -482,7 +482,8 @@ kbd { display: inline-block; margin-left: 6px; padding: 0 5px; font: 600 10.5px/
 .hl-icon { text-align: center; }
 
 /* Advanced match views */
-.seg-share { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 8px; margin: 6px 0 4px 34px; }
+.seg-share { display: grid; gap: 6px; margin: 6px 8px 4px 34px; font-size: 11px; }
+.seg-share .small { font-size: 10px; white-space: nowrap; }
 .seg-share > div { display: flex; flex-direction: column; gap: 3px; align-items: center; }
 .seg-share .cmp-bar { width: 100%; }
 .goalmouth { width: 100%; display: block; background: linear-gradient(#0f1a12, #132e1c); border-radius: 10px; }
