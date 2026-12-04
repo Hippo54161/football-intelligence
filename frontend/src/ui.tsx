@@ -2,10 +2,23 @@ import type { ReactNode } from 'react'
 import { fmt, type Any } from './api'
 import { DownloadButton } from './download'
 
-export function Card({ title, children, right, span }: { title?: string; children: ReactNode; right?: ReactNode; span?: number }) {
+/** Card with a title, an optional one-line "what this shows" subtitle and an optional "how to read" note. */
+export function Card({ title, sub, help, children, right, span }: {
+  title?: string; sub?: ReactNode; help?: ReactNode; children: ReactNode; right?: ReactNode; span?: number
+}) {
   return (
     <section className="card" style={{ gridColumn: `span ${(span ?? 1) * 4}` }}>
-      {(title || right) && <header className="card-h"><h3>{title}</h3>{right}</header>}
+      {(title || right) && (
+        <header className="card-h">
+          <div className="card-t">
+            <h3>{title}</h3>
+            {sub && <p className="card-sub">{sub}</p>}
+          </div>
+          <div className="card-r">
+            {right}
+            {help && <details className="card-help"><summary aria-label="Comment lire ce graphique">?</summary><div className="card-help-body">{help}</div></details>}
+          </div>
+        </header>)}
       {children}
     </section>
   )

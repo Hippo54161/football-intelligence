@@ -181,7 +181,7 @@ export function PlayerDetail({ p, color }: { p: Any; color: string }) {
     ['Ballons captés', x.gk_claims], ['Ballons repoussés des poings', x.gk_punches], ['Sorties (libéro, plongeons au pied)', x.gk_sweeper]]])
   return (
     <>
-      <Card title="Profil détaillé du match" span={2}>
+      <Card title="Profil détaillé du match" span={2} sub="Ce que le joueur a fait avec et sans ballon, issu des données détaillées de l'événement.">
         <div className="detail-groups">
           {groups.map(([g, items]) => (
             <div key={g}><h4>{g}</h4>
@@ -189,7 +189,7 @@ export function PlayerDetail({ p, color }: { p: Any; color: string }) {
             </div>))}
         </div>
       </Card>
-      <Card title="Sonar de passes"><PassSonar passes={p.passes.passes} color={color} /></Card>
+      <Card title="Sonar de passes" sub="Dans quelles directions il passe, et avec quelle réussite."><PassSonar passes={p.passes.passes} color={color} /></Card>
     </>
   )
 }

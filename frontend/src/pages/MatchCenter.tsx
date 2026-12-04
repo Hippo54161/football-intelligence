@@ -27,16 +27,16 @@ export default function MatchCenter() {
   }, [])
   return (
     <div className="grid">
-      <Card title="Match Center" span={3}>
-        {!list ? <div className="loading">…</div> : !list.length
-          ? <Empty>Aucun match avec événements localisés. Importez des matchs StatsBomb (Assistant IA), des fichiers d'événements (Data Center) ou publiez un codage vidéo.</Empty>
-          : (
-            <div className="form-row">
-              <select value={mid ?? ''} onChange={(e) => setMid(+e.target.value)} style={{ flex: '1 1 420px' }}>
-                {list.map((m) => <option key={m.id} value={m.id}>{String(m.date).slice(0, 10)} · {m.home} {m.score ?? 'vs'} {m.away} · {m.competition ?? ''} ({m.events} événements)</option>)}
-              </select>
-            </div>)}
-      </Card>
+      {!list ? <Card span={3}><div className="loading">…</div></Card> : !list.length
+        ? <Card title="Match Center" span={3}><Empty>Aucun match avec événements localisés. Importez des matchs StatsBomb (Assistant IA), des fichiers d'événements (Data Center) ou publiez un codage vidéo.</Empty></Card>
+        : (
+          <div className="mc-picker">
+            <span className="eyebrow">Match Center</span>
+            <select aria-label="Choisir un match" value={mid ?? ''} onChange={(e) => setMid(+e.target.value)}>
+              {list.map((m) => <option key={m.id} value={m.id}>{String(m.date).slice(0, 10)} · {m.home} {m.score ?? 'vs'} {m.away} · {m.competition ?? ''}</option>)}
+            </select>
+            <span className="small muted">{list.length} matchs disponibles</span>
+          </div>)}
       {mid && <MatchView key={mid} mid={mid} />}
     </div>
   )
@@ -58,9 +58,15 @@ function MatchView({ mid }: { mid: number }) {
       <section className="card scoreboard" style={{ gridColumn: 'span 12' }}>
         <div className="sb-meta">{m.competition ?? ''} · {String(m.date).slice(0, 10)}{m.season ? ` · ${m.season}` : ''}</div>
         <div className="sb-row">
-          <div className="sb-team"><i className="sb-dot" style={{ background: TEAM_COLOR.home }} />{m.home.name}<span className="sb-xg">xG {xg('home') != null ? fmt(xg('home'), 2) : '—'}</span></div>
+          <div className="sb-team"><i className="sb-dot" style={{ background: TEAM_COLOR.home }} />{m.home.name}<span className="sb-xg">Buts attendus (xG) <b>{xg('home') != null ? fmt(xg('home'), 2) : '—'}</b></span></div>
           <div className="sb-score">{m.score.home ?? '–'}<span>:</span>{m.score.away ?? '–'}</div>
-          <div className="sb-team right">{m.away.name}<i className="sb-dot" style={{ background: TEAM_COLOR.away }} /><span className="sb-xg">xG {xg('away') != null ? fmt(xg('away'), 2) : '—'}</span></div>
+          <div className="sb-team right">{m.away.name}<i className="sb-dot" style={{ background: TEAM_COLOR.away }} /><span className="sb-xg">Buts attendus (xG) <b>{xg('away') != null ? fmt(xg('away'), 2) : '—'}</b></span></div>
+        </div>
+        <Scorers d={d} />
+        {d.available && <KpiStrip d={d} />}
+        <div className="sb-controls">
+        <div className="subtabs" style={{ marginBottom: 0 }}>
+          {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
         </div>
         <div className="sb-focus">
           <select value={focus ? `${focus.side}:${focus.id}` : ''} onChange={(e) => {
@@ -68,15 +74,13 @@ function MatchView({ mid }: { mid: number }) {
             if (!id) { setFocus(null); return }
             setFocus({ id: +id, side: side as Side }); setTab('players')
           }}>
-            <option value="">Focus joueur : choisir un joueur du match…</option>
+            <option value="">Focus joueur : un seul joueur…</option>
             {(['home', 'away'] as Side[]).map((side) => (
               <optgroup key={side} label={m[side].name}>
                 {d.lineups[side].map((p: Any) => <option key={p.player_id} value={`${side}:${p.player_id}`}>{p.shirt != null ? `${p.shirt} · ` : ''}{p.name}{p.rating != null ? ` (${fmt(p.rating, 1)})` : ''}</option>)}
               </optgroup>))}
           </select>
         </div>
-        <div className="subtabs" style={{ marginBottom: 0 }}>
-          {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
         </div>
       </section>
       {!d.available && <Card span={3}><Empty>Aucun événement localisé pour ce match.</Empty></Card>}
@@ -95,29 +99,16 @@ function MatchView({ mid }: { mid: number }) {
 function Overview({ d }: { d: Any }) {
   return (
     <>
-      <Card title="Dynamique du match (momentum)" span={3}><Momentum d={d} /></Card>
-      <Card title="Match par tranches de 15 minutes" span={3}><Segments d={d} /></Card>
-      <Card title="Comparatif des équipes" span={2}>
-        <div className="cmp">
-          <div className="cmp-head"><span style={{ color: TEAM_COLOR.home }}>{d.match.home.name}</span><span /><span style={{ color: TEAM_COLOR.away }}>{d.match.away.name}</span></div>
-          {d.team_stats.map((s: Any) => {
-            const known = s.home != null && s.away != null
-            const h = known ? Number(s.home) : 0, a = known ? Number(s.away) : 0, tot = h + a || 1
-            return (
-              <div key={s.key} className="cmp-row">
-                <span className="cmp-v">{s.home ?? '—'}</span>
-                <div className="cmp-mid">
-                  <div className="cmp-label">{s.label}</div>
-                  <div className="cmp-bar"><i style={{ width: `${(h / tot) * 100}%`, background: TEAM_COLOR.home }} /><i style={{ width: `${(a / tot) * 100}%`, background: TEAM_COLOR.away }} /></div>
-                </div>
-                <span className="cmp-v right">{s.away ?? '—'}</span>
-              </div>)
-          })}
-        </div>
+      <Card title="Dynamique du match" span={3} sub="Quelle équipe était la plus dangereuse, minute par minute : au-dessus pour la première équipe, en dessous pour la seconde."
+        help={<ul><li>Chaque barre = menace créée dans la minute (xT des passes et conduites réussies + xG des tirs), lissée sur 3 minutes.</li><li>Plus la barre est haute et foncée, plus l'équipe a poussé.</li><li>Les points marquent les buts.</li></ul>}><Momentum d={d} /></Card>
+      <Card title="Match par tranches de 15 minutes" span={3} sub="Occasions créées (xG) et part des passes de chaque équipe pour chaque quart d'heure."><Segments d={d} /></Card>
+      <Card title="Comparatif des équipes" span={2} sub="Chaque ligne oppose les deux équipes ; la valeur en jaune est la meilleure (plus haute, ou plus basse quand c'est mieux)."
+        help={<ul><li>La barre montre la part de chaque équipe sur le total des deux.</li><li><b>xG</b> : buts attendus, la probabilité cumulée que les tirs finissent au fond.</li><li><b>xT</b> : menace créée en déplaçant le ballon vers des zones dangereuses.</li><li><b>PPDA</b> : passes adverses laissées avant une action défensive ; plus c'est bas, plus le pressing est intense.</li><li>« — » : donnée inconnue, jamais remplacée par zéro.</li></ul>}>
+        <Comparison d={d} />
       </Card>
-      <Card title="Courbe xG cumulée"><XgFlow d={d} /></Card>
+      <Card title="Courbe xG cumulée" sub="Total des buts attendus au fil du match ; chaque marche est un tir, chaque point un but."><XgFlow d={d} /></Card>
       {(['home', 'away'] as Side[]).map((side) => (
-        <Card key={side} title={`${d.match[side].name} : zones d'activité`} span={side === 'home' ? 2 : 1}>
+        <Card key={side} title={`${d.match[side].name} : zones d'activité`} span={side === 'home' ? 2 : 1} sub="Où l'équipe a touché le ballon ou défendu : plus c'est clair, plus il y a d'actions (attaque vers la droite).">
           <Pitch title={`Zones d'activité ${d.match[side].name}`}><DensityLayer points={d.points?.[side] ?? []} /></Pitch>
           <ZoneShares points={d.points?.[side] ?? []} />
         </Card>))}
@@ -167,7 +158,7 @@ function Shots({ d }: { d: Any }) {
   const list = [...d.shots].sort((a: Any, b: Any) => a.minute - b.minute)
   return (
     <>
-      <Card title="Carte des tirs des deux équipes" span={2}>
+      <Card title="Carte des tirs des deux équipes" span={2} sub="Chaque cercle est un tir ; plus il est grand, plus l'occasion était nette (xG). Plein = but.">
         <Pitch title="Carte des tirs">
           {list.map((s: Any, i: number) => {
             const p = pos(s), r = 0.9 + 4.5 * Math.sqrt(s.xg ?? 0.05)
@@ -186,7 +177,7 @@ function Shots({ d }: { d: Any }) {
         </div>
         <p className="small muted">Cliquez sur un tir pour voir la position de tous les joueurs au moment de la frappe.</p>
       </Card>
-      <Card title={`Tous les tirs (${list.length})`}>
+      <Card title={`Tous les tirs (${list.length})`} sub="Par ordre chronologique ; cliquez pour le détail.">
         <div className="coded-list">
           {list.map((s: Any, i: number) => (
             <div key={i} className={`shot-row${s.outcome === 'goal' ? ' goal' : ''}`} onClick={() => setSel(s)}>
@@ -201,7 +192,7 @@ function Shots({ d }: { d: Any }) {
       <Card title={sel ? `Tir de ${sel.player ?? '?'} à ${sel.minute}'${String(sel.second ?? 0).padStart(2, '0')} : situation au moment de la frappe` : 'Situation au moment de la frappe'} span={2}>
         {sel ? <ShotDetail s={sel} d={d} /> : <Empty>Choisissez un tir sur la carte ou dans la liste.</Empty>}
       </Card>
-      <Card title="Placement des tirs dans le but"><GoalMouth d={d} sel={sel} onPick={setSel} /></Card>
+      <Card title="Placement des tirs dans le but" sub="Où chaque tir cadré ou non cadré a fini, vu depuis le terrain."><GoalMouth d={d} sel={sel} onPick={setSel} /></Card>
     </>
   )
 }
@@ -270,14 +261,14 @@ function PlayerPanel({ mid, pid, side, d }: { mid: number; pid: number; side: Si
       </Card>
       <Highlights mid={mid} items={p.highlights ?? []} color={TEAM_COLOR[side]} />
       <PlayerDetail p={p} color={TEAM_COLOR[side]} />
-      <Card title="Heatmap">
+      <Card title="Heatmap" sub="Zones où le joueur a agi ; choisissez le type d'action.">
         <div className="chips">{layers.filter(([, v]) => v.n > 0).map(([k, v]) => <button key={k} className={`chip ${layer === k ? 'on' : ''}`} onClick={() => setLayer(k)}>{v.label} ({v.n})</button>)}</div>
         <Pitch title={`Heatmap ${p.player}`}><DensityLayer points={(p.points ?? []).filter((q: Any) => LAYER_TYPES[layer]?.(q.type) ?? true).map((q: Any) => [q.x, q.y])} sigma={4} /></Pitch>
         <ZoneShares points={(p.points ?? []).filter((q: Any) => LAYER_TYPES[layer]?.(q.type) ?? true).map((q: Any) => [q.x, q.y])} />
       </Card>
-      <Card title="Passes (filtre « Ratées » pour les passes manquées)" span={2}>{p.passes.passes.length ? <PassMapView data={p.passes} /> : <Empty>Aucune passe.</Empty>}</Card>
-      <Card title="Tirs">{p.shots.shots.length ? <ShotMapView data={p.shots} /> : <Empty>Aucun tir.</Empty>}</Card>
-      <Card title="Actions défensives" span={2}>{p.defensive.actions.length ? <DefensiveMapView data={p.defensive} /> : <Empty>Aucune action défensive.</Empty>}</Card>
+      <Card title="Carte des passes" span={2} sub="Flèches du point de départ à l'arrivée ; filtrez pour voir les passes ratées, progressives ou clés.">{p.passes.passes.length ? <PassMapView data={p.passes} /> : <Empty>Aucune passe.</Empty>}</Card>
+      <Card title="Tirs" sub="Position et qualité (xG) de chaque tir du joueur.">{p.shots.shots.length ? <ShotMapView data={p.shots} /> : <Empty>Aucun tir.</Empty>}</Card>
+      <Card title="Actions défensives" span={2} sub="Tacles, interceptions, récupérations et pressings, à l'endroit où ils ont eu lieu.">{p.defensive.actions.length ? <DefensiveMapView data={p.defensive} /> : <Empty>Aucune action défensive.</Empty>}</Card>
     </>
   )
 }
@@ -291,7 +282,7 @@ function Networks({ d }: { d: Any }) {
         const maxE = Math.max(1, ...net.edges.map((e: Any) => e.count))
         const maxP = Math.max(1, ...net.nodes.map((n: Any) => n.passes))
         return (
-          <Card key={side} title={`${d.match[side].name} : réseau de passes`} span={side === 'home' ? 2 : 1}>
+          <Card key={side} title={`${d.match[side].name} : réseau de passes`} span={side === 'home' ? 2 : 1} sub="Position moyenne des titulaires ; plus le trait est épais, plus deux joueurs se sont fait de passes.">
             {!net.nodes.length ? <Empty>Pas assez de passes réussies entre titulaires.</Empty> : (
               <Pitch title={`Réseau de passes ${d.match[side].name}`}>
                 {net.edges.map((e: Any, i: number) => pos[e.from] && pos[e.to] && (
@@ -402,7 +393,7 @@ function Lineups({ d }: { d: Any }) {
   const last = (name: string) => name.split(' ').slice(-1)[0]
   return (
     <>
-      <Card title="Compositions et notes du match" span={3}>
+      <Card title="Compositions et notes du match" span={3} sub="Titulaires à leur position moyenne, avec la note du match (sur 10). ★ = meilleure note.">
         <Pitch title="Compositions">
           {(['home', 'away'] as Side[]).flatMap((side) => d.lineups[side].filter((p: Any) => p.starter).map((p: Any) => {
             const s = spot(side, p.player_id)
@@ -456,7 +447,7 @@ function Highlights({ mid, items, color }: { mid: number; items: Any[]; color: s
   if (!items.length) return <Card title="Moments forts" span={3}><Empty>Aucun moment fort détecté pour ce joueur.</Empty></Card>
   return (
     <>
-      <Card title={`Moments forts (${items.length})`}>
+      <Card title={`Moments forts (${items.length})`} sub="Buts, occasions, passes clés, dribbles, récupérations : cliquez pour revoir l'action.">
         <div className="chips" style={{ marginBottom: 8 }}>
           {Object.entries(counts).map(([k, n]) => {
             const lab = items.find((h) => h.kind === k)?.label ?? k
@@ -487,5 +478,76 @@ function Highlights({ mid, items, color }: { mid: number; items: Any[]; color: s
         <p className="small muted">Moments forts tirés des événements du match. Pas de vidéo pour ce match : en important et synchronisant la vidéo, chaque moment pourra ouvrir le clip correspondant.</p>
       </Card>
     </>
+  )
+}
+
+const LOWER_BETTER = new Set(['avg_shot_distance', 'ppda', 'fouls'])
+const GROUPS: [string, string[]][] = [
+  ['Attaque', ['goals', 'xg', 'shots', 'on_target', 'big_chances', 'xg_per_shot', 'xt', 'box_touches', 'shots_in_box_pct', 'avg_shot_distance']],
+  ['Possession et construction', ['possession', 'field_tilt', 'passes', 'pass_pct', 'progressive_passes', 'final_third_passes', 'box_entries', 'deep_completions',
+    'pressure_pass_pct', 'through_balls', 'switches', 'long_balls', 'long_balls_pct', 'crosses', 'carry_progress_m', 'dribbles_ok']],
+  ['Défense et duels', ['tackles_won', 'interceptions', 'recoveries', 'high_regains', 'pressures', 'ppda', 'aerial_pct', 'fouls', 'gk_saves']],
+]
+const short = (label: string) => label.split(' (')[0]
+const lead = (s: Any): Side | null => {
+  if (s.home == null || s.away == null || Number(s.home) === Number(s.away)) return null
+  const hi = Number(s.home) > Number(s.away)
+  return LOWER_BETTER.has(s.key) ? (hi ? 'away' : 'home') : (hi ? 'home' : 'away')
+}
+
+function Comparison({ d }: { d: Any }) {
+  const by = Object.fromEntries(d.team_stats.map((s: Any) => [s.key, s]))
+  const used = new Set(GROUPS.flatMap(([, k]) => k))
+  const groups = [...GROUPS.map(([g, keys]) => [g, keys.map((k) => by[k]).filter(Boolean)] as [string, Any[]]),
+    ['Autres', d.team_stats.filter((s: Any) => !used.has(s.key))] as [string, Any[]]].filter(([, rows]) => rows.length)
+  return (
+    <div className="cmp">
+      <div className="cmp-head"><span style={{ color: TEAM_COLOR.home }}>{d.match.home.name}</span><span /><span style={{ color: TEAM_COLOR.away }}>{d.match.away.name}</span></div>
+      {groups.map(([g, rows]) => (
+        <div key={g} className="cmp-group">
+          <h4>{g}</h4>
+          {rows.map((s: Any) => {
+            const known = s.home != null && s.away != null
+            const h = known ? Number(s.home) : 0, a = known ? Number(s.away) : 0, tot = h + a || 1
+            const w = lead(s)
+            return (
+              <div key={s.key} className="cmp-row" title={s.label}>
+                <span className={`cmp-v${w === 'home' ? ' lead' : ''}`}>{s.home ?? '—'}</span>
+                <div className="cmp-mid">
+                  <div className="cmp-label">{short(s.label)}</div>
+                  <div className="cmp-bar"><i className={w === 'away' ? 'dim' : ''} style={{ width: `${(h / tot) * 100}%`, background: TEAM_COLOR.home }} /><i className={w === 'home' ? 'dim' : ''} style={{ width: `${(a / tot) * 100}%`, background: TEAM_COLOR.away }} /></div>
+                </div>
+                <span className={`cmp-v right${w === 'away' ? ' lead' : ''}`}>{s.away ?? '—'}</span>
+              </div>)
+          })}
+        </div>))}
+    </div>
+  )
+}
+
+/** Goal scorers under the score, from the shots (penalty marked). */
+function Scorers({ d }: { d: Any }) {
+  const goals = d.shots.filter((s: Any) => s.outcome === 'goal').sort((a: Any, b: Any) => a.minute - b.minute || a.second - b.second)
+  if (!goals.length) return null
+  const line = (s: Any) => <span key={`${s.minute}-${s.second}-${s.player}`}>⚽ {s.player?.split(' ').slice(-1)[0] ?? '?'} {s.minute + 1}'{s.situation === 'penalty' ? ' (pen.)' : ''}</span>
+  return <div className="sb-goals"><div>{goals.filter((s: Any) => s.team === 'home').map(line)}</div><div>{goals.filter((s: Any) => s.team === 'away').map(line)}</div></div>
+}
+
+/** Key head-to-head figures right under the score. */
+function KpiStrip({ d }: { d: Any }) {
+  const by = Object.fromEntries(d.team_stats.map((s: Any) => [s.key, s]))
+  const items: [string, string][] = [['xg', 'xG'], ['shots', 'Tirs'], ['on_target', 'Tirs cadrés'], ['big_chances', 'Grosses occasions'], ['possession', 'Possession %'], ['pass_pct', 'Passes réussies %'], ['ppda', 'PPDA (pressing)']]
+  return (
+    <div className="kpi-strip">
+      {items.filter(([k]) => by[k] && by[k].home != null && by[k].away != null).map(([k, l]) => {
+        const s = by[k], w = lead(s), h = Number(s.home), a = Number(s.away), tot = h + a || 1
+        return (
+          <div key={k} className="kpi-h2h" title={s.label}>
+            <div className="k-l">{l}</div>
+            <div className="k-v"><span className={w === 'home' ? 'lead' : ''}>{s.home}</span><span className={w === 'away' ? 'lead' : ''}>{s.away}</span></div>
+            <div className="cmp-bar"><i style={{ width: `${(h / tot) * 100}%`, background: TEAM_COLOR.home }} /><i style={{ width: `${(a / tot) * 100}%`, background: TEAM_COLOR.away }} /></div>
+          </div>)
+      })}
+    </div>
   )
 }
