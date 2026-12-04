@@ -72,7 +72,7 @@ export default function VideoCoding() {
   return (
     <div className="grid">
       <Card title="Codage vidéo" span={3}>
-        <p className="small muted">Collez un lien YouTube ou choisissez une vidéo importée. La vidéo est lue avec le lecteur officiel ; vous codez chaque action (joueur, type, position) pendant la lecture. Une fois publiées, les actions deviennent de vrais événements localisés : heatmaps, cartes de passes et de tirs, notes, AI Football Analyst.</p>
+        <p className="small muted">Collez un lien YouTube ou choisissez une vidéo importée. La vidéo est lue avec le lecteur officiel ; vous codez chaque action (joueur, type, position) pendant la lecture. Une fois publiées, les actions deviennent de vrais événements localisés : heatmaps, cartes de passes et de tirs, notes, Analyste IA.</p>
         <div className="form-row">
           <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" style={{ flex: '3 1 260px' }} />
           <button className="btn" disabled={!link.trim()} onClick={addLink}>Ajouter le lien</button>

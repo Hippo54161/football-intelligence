@@ -650,3 +650,4 @@ label.check { display: flex; gap: 8px; align-items: flex-start; flex-direction: 
   .section-tabs button { flex: none; padding: 8px 12px; }
   .section-tabs .eyebrow { display: none; }
 }
+@media (max-width: 900px) { .shell { grid-template-rows: auto 1fr; align-content: start; } }
