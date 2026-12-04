@@ -56,8 +56,8 @@ function ClubReport({ r, fusion, openPlayer, clubs }: { r: Any; fusion: Any; ope
       </Card>
       <Card title="Indice de confiance" sub="Fiabilité de cette analyse selon la quantité et la qualité des données disponibles."><Confidence c={r.confidence} /></Card>
 
-      <Card title="Analyse offensive" sub="Comment l'équipe crée et convertit ses occasions, par match." span={2}><MetricTable rows={r.offense.metrics} showMean /><Claims items={r.offense.claims} /></Card>
-      <Card title="Analyse défensive" sub="Ce que l'équipe concède et comment elle récupère le ballon."><MetricTable rows={r.defense.metrics} showMean /><Claims items={r.defense.claims} /></Card>
+      <Card title="Analyse offensive" sub="Comment l'équipe crée et convertit ses occasions, par match." span={1.5}><MetricTable rows={r.offense.metrics} showMean /><Claims items={r.offense.claims} /></Card>
+      <Card title="Analyse défensive" sub="Ce que l'équipe concède et comment elle récupère le ballon." span={1.5}><MetricTable rows={r.defense.metrics} showMean /><Claims items={r.defense.claims} /></Card>
 
       <Card title="Forme : points par match (moyenne glissante sur 5 matchs)" sub="Points pris en moyenne sur les 5 derniers matchs ; une courbe qui monte = équipe en forme." span={2}>
         <SeriesLine data={r.trends.matches} x="date" y="points_roll5" name="Points / match (5 derniers)" refY={1.4} />
