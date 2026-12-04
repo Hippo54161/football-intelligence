@@ -410,16 +410,16 @@ def clubs(db: Session = Depends(get_db)):
 
 
 @app.get("/api/players")
-def players(club_id: int | None = None, q: str | None = None, db: Session = Depends(get_db)):
+def players(club_id: int | None = None, q: str | None = None, limit: int = 500, db: Session = Depends(get_db)):
     query = select(Player).order_by(Player.name)
     if club_id:
         query = query.where(Player.club_id == club_id)
     if q:
-        query = query.where(Player.name.ilike(f"%{q}%"))
+        query = query.where(Player.name.ilike(f"%{q}%") | Player.short_name.ilike(f"%{q}%"))
     names = {c.id: c.name for c in db.scalars(select(Club))}
-    return [{"id": p.id, "name": p.name, "club_id": p.club_id, "club": names.get(p.club_id), "position": p.position,
+    return [{"id": p.id, "name": p.name, "short_name": p.short_name, "club_id": p.club_id, "club": names.get(p.club_id), "position": p.position,
              "group": position_group(p.position), "age": p.age, "nationality": p.nationality}
-            for p in db.scalars(query.limit(500))]
+            for p in db.scalars(query.limit(max(1, min(limit, 20000))))]
 
 
 @app.get("/api/matches")

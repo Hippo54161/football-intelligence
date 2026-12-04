@@ -106,7 +106,10 @@ export async function execute(plan: Plan, names: Map<number, string>, clubNames:
     case 'compare_players': {
       const c = await api.get(`/players-compare?ids=${plan.players.join(',')}&min_minutes=0`)
       const keys = ['goals_p90', 'xg_p90', 'xa_p90', 'key_passes_p90', 'progressive_passes_p90', 'tackles_won_p90', 'interceptions_p90']
-      const lab = (k: string) => k.replace('_p90', '').replace(/_/g, ' ')
+      const LAB: Record<string, string> = { goals_p90: 'Buts', xg_p90: 'xG', xa_p90: 'xA', key_passes_p90: 'Passes clés',
+        progressive_passes_p90: 'Passes progressives', tackles_won_p90: 'Tacles gagnés', interceptions_p90: 'Interceptions' }
+      const lab = (k: string) => LAB[k] ?? k.replace('_p90', '').replace(/_/g, ' ')
+      for (const p of c.players) p.name = names.get(p.player_id) ?? p.name   // usual names (Lionel Messi, not the full registered name)
       const data = keys.filter((k) => c.players.some((p: Any) => p.per90?.[k] !== null && p.per90?.[k] !== undefined))
         .map((k) => Object.fromEntries([['label', lab(k)], ...c.players.map((p: Any, i: number) => [`p${i}`, p.per90?.[k] ?? null])]))
       const blocks: Block[] = [

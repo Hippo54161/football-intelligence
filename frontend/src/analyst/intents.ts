@@ -7,7 +7,8 @@ export const INTENTS = [
   'club_weaknesses', 'tactical_shape', 'scouting_report', 'help',
 ] as const
 export type Intent = typeof INTENTS[number]
-export type Entity = { id: number; name: string }
+/** name = display name; names = every name the entity can be cited by (usual name, full registered name). */
+export type Entity = { id: number; name: string; names?: string[] }
 export type Plan = { intent: Intent; players: number[]; clubs: number[]; lastN: number | null; period: 1 | 2 | null; confidence: number; source: 'règles' | 'modèle local' }
 
 export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -29,19 +30,24 @@ const ALIASES: Record<string, string> = {
     name part (>= 4 letters, whole word) that belongs to a single entity. Ambiguous parts are ignored. */
 function findEntities(q: string, list: Entity[]): number[] {
   const hits: { id: number; at: number; len: number }[] = []
-  const tokenOwners = new Map<string, number[]>()
+  const tokenOwners = new Map<string, Set<number>>()
+  const namesOf = (e: Entity) => [...new Set([e.name, ...(e.names ?? [])].map(norm).filter(Boolean))]
   for (const e of list) {
-    for (const t of new Set(norm(e.name).split(' '))) if (t.length >= 4) tokenOwners.set(t, [...(tokenOwners.get(t) ?? []), e.id])
+    for (const n of namesOf(e)) for (const t of n.split(' ')) if (t.length >= 4) tokenOwners.set(t, (tokenOwners.get(t) ?? new Set()).add(e.id))
   }
   for (const e of list) {
-    const n = norm(e.name)
-    if (!n) continue
-    const full = new RegExp(`\\b${n}\\b`).exec(q)
-    if (full) { hits.push({ id: e.id, at: full.index, len: n.length + 1000 }); continue }
-    for (const t of new Set(n.split(' '))) {
-      if (t.length < 4 || tokenOwners.get(t)!.length > 1) continue
-      const m = new RegExp(`\\b${t}\\b`).exec(q)
-      if (m) { hits.push({ id: e.id, at: m.index, len: t.length }); break }
+    let found = false
+    for (const n of namesOf(e)) {
+      const full = new RegExp(`\\b${n}\\b`).exec(q)
+      if (full) { hits.push({ id: e.id, at: full.index, len: n.length + 1000 }); found = true; break }
+    }
+    if (found) continue
+    outer: for (const n of namesOf(e)) {
+      for (const t of new Set(n.split(' '))) {
+        if (t.length < 4 || tokenOwners.get(t)!.size > 1) continue
+        const m = new RegExp(`\\b${t}\\b`).exec(q)
+        if (m) { hits.push({ id: e.id, at: m.index, len: t.length }); break outer }
+      }
     }
   }
   hits.sort((a, b) => a.at - b.at || b.len - a.len)
@@ -84,6 +90,15 @@ export function parseQuestion(question: string, players: Entity[], clubs: Entity
   if (player && has(q, 'rapport', 'scouting', 'recrutement')) return plan('scouting_report', 0.85)
   if (player) return plan('player_overview', 0.5)
   return plan('club_overview', 0.5)
+}
+
+/** Plain-French name of each kind of question. */
+export const INTENT_LABEL: Record<Intent, string> = {
+  player_overview: 'Synthèse du joueur', heatmap: 'Zones d’activité', pass_map: 'Passes', shot_map: 'Tirs et finition',
+  defensive_map: 'Actions défensives', pressing_map: 'Pressing', recovery_map: 'Récupérations', compare_players: 'Comparaison de joueurs',
+  radar: 'Profil au poste', physical_player: 'Physique du joueur', physical_club: 'Physique de l’équipe', progression: 'Évolution',
+  club_overview: 'Synthèse de l’équipe', club_weaknesses: 'Points faibles de l’équipe', tactical_shape: 'Organisation tactique',
+  scouting_report: 'Rapport de scouting', help: 'Aide',
 }
 
 /** Why a given visual answers the question (shown under each block). */

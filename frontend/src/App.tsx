@@ -170,7 +170,7 @@ function Home({ go }: { go: (t: Tab) => void }) {
   const [counts, setCounts] = useState<Record<string, number | null>>({ clubs: null, players: null, matches: null, files: null })
   useEffect(() => {
     api.get('/health').then(setHealth); api.get('/analyses?limit=8').then(setHist)
-    Promise.all([api.get('/clubs'), api.get('/players'), api.get('/matches'), api.get('/files')])
+    Promise.all([api.get('/clubs'), api.get('/players?limit=20000'), api.get('/matches'), api.get('/files')])
       .then(([c, p, m, f]) => setCounts({ clubs: c.length, players: p.length, matches: m.length, files: f.files.length }))
   }, [])
   const tiles: { t: Tab; title: string; text: string }[] = [

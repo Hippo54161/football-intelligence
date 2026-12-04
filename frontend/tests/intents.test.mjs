@@ -43,3 +43,11 @@ test('provider full names, ambiguous parts and French country names', () => {
   assert.deepEqual(parseQuestion('heatmap de Abdelhamid Sabiri', P2, C2).players, [11])
   assert.deepEqual(parseQuestion('points faibles du Maroc', P2, C2).clubs, [20])
 })
+
+test('usual name and full registered name both resolve to the same player', () => {
+  const ps = [{ id: 10, name: 'Lionel Messi', names: ['Lionel Messi', 'Lionel Andrés Messi Cuccittini'] },
+    { id: 7, name: 'Kylian Mbappé', names: ['Kylian Mbappé', 'Kylian Mbappé Lottin'] }]
+  assert.deepEqual(parseQuestion('Compare Messi et Mbappé', ps, []).players, [10, 7])
+  assert.deepEqual(parseQuestion('heatmap de Cuccittini', ps, []).players, [10])
+  assert.equal(parseQuestion('Compare Messi et Mbappé', ps, []).intent, 'compare_players')
+})

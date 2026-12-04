@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmt, type Any } from '../api'
 import { execute, type Answer, type Block } from '../analyst/executor'
-import { parseQuestion, type Entity } from '../analyst/intents'
+import { INTENT_LABEL, parseQuestion, type Entity } from '../analyst/intents'
 import { chooseModels, detectHardware, detectOllama, interpret, llmReady, loadWebLLM, planWithLlm, selectOllama, type Hardware, type LlmStatus, type ModelChoice } from '../analyst/llm'
 import { GroupedBars, PercentileRadar, SeriesLine } from '../charts'
 import { DefensiveMapView, HeatLayer, mx, my, PassMapView, Pitch, ShotMapView } from '../pitch'
@@ -18,18 +18,33 @@ export default function AnalystPage() {
   const end = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    api.get('/players').then((p) => setPlayers(p.map((x: Any) => ({ id: x.id, name: x.name }))))
+    api.get('/players?limit=20000').then((p) => setPlayers(p.map((x: Any) => ({ id: x.id, name: x.short_name ?? x.name, names: [x.short_name, x.name].filter(Boolean) }))))
     api.get('/clubs').then((c) => setClubs(c.map((x: Any) => ({ id: x.id, name: x.name }))))
   }, [])
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [turns])
 
   const names = useMemo(() => new Map(players.map((p) => [p.id, p.name])), [players])
   const clubNames = useMemo(() => new Map(clubs.map((c) => [c.id, c.name])), [clubs])
+  // Suggestions from the most recent match: its two best-rated players and its two teams.
+  const [recent, setRecent] = useState<{ p1?: string; p2?: string; c1?: string; c2?: string } | null>(null)
+  useEffect(() => {
+    api.get('/match-center/matches').then(async (l: Any[]) => {
+      if (!l.length) { setRecent({}); return }
+      const d = await api.get(`/matches/${l[0].id}/center`)
+      const best = (side: string) => [...(d.lineups?.[side] ?? [])].sort((a: Any, b: Any) => (b.rating ?? 0) - (a.rating ?? 0))[0]?.name
+      setRecent({ p1: best('home'), p2: best('away'), c1: d.match?.home?.name, c2: d.match?.away?.name })
+    }).catch(() => setRecent({}))
+  }, [])
   const suggestions = useMemo(() => {
+    if (recent?.p1 || recent?.c1) {
+      const { p1, p2, c1, c2 } = recent
+      return [p1 && `Heatmap de ${p1} sur ses 5 derniers matchs`, p1 && p2 && `Compare ${p1} et ${p2}`, p1 && `Évolution de ${p1}`,
+        p2 && `Zones de pressing de ${p2}`, c1 && `Quels sont les points faibles de ${c1} ?`, c2 && `Schéma tactique de ${c2}`].filter(Boolean) as string[]
+    }
     const p = players[0]?.name, p2 = players[1]?.name, c = clubs[0]?.name
     return [p && `Heatmap de ${p} sur ses 5 derniers matchs`, p && `Zones de pressing de ${p}`, p && p2 && `Compare ${p} et ${p2}`,
       p && `Évolution de ${p}`, c && `Quels sont les points faibles de ${c} ?`, c && `Schéma tactique de ${c}`].filter(Boolean) as string[]
-  }, [players, clubs])
+  }, [players, clubs, recent])
 
   async function ask(question: string) {
     if (!question.trim()) return
@@ -93,8 +108,8 @@ function AnswerView({ a, text }: { a: Answer; text?: string | null }) {
   return (
     <div className="answer">
       <div className="legend-row small">
-        <span className="badge">Intention : {a.plan.intent.replace(/_/g, ' ')}</span>
-        <span className="badge">Plan : {a.plan.source}</span>
+        <span className="badge">{INTENT_LABEL[a.plan.intent]}</span>
+        <span className="badge" title="Comment la question a été comprise">Compris par : {a.plan.source === 'règles' ? 'règles (sans IA)' : 'modèle local'}</span>
         {a.plan.lastN && <span className="badge">{a.plan.lastN} derniers matchs</span>}
         {a.plan.period && <span className="badge">{a.plan.period === 1 ? '1re' : '2e'} mi-temps</span>}
         <span className="badge">Confiance {a.confidence.label} ({fmt(a.confidence.score, 0)}/100)</span>

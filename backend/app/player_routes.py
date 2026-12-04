@@ -483,7 +483,7 @@ def club_shape(club_id: int, match_id: int | None = None, db: Session = Depends(
         if len(pts) < 5:
             continue
         p = names.get(pid)
-        nodes.append({"player_id": pid, "name": p.name if p else str(pid), "position": p.position if p else None,
+        nodes.append({"player_id": pid, "name": (p.short_name or p.name) if p else str(pid), "position": p.position if p else None,
                       "group": position_group(p.position) if p else None, "n": len(pts),
                       "x": round(sum(a for a, _ in pts) / len(pts), 1), "y": round(sum(b for _, b in pts) / len(pts), 1)})
     nodes.sort(key=lambda n: -n["n"])
