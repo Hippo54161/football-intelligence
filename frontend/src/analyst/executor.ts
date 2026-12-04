@@ -35,7 +35,7 @@ const q = (o: Record<string, unknown>) => {
 
 function confidence(sample: number, unit: string, extra: string[] = []): Answer['confidence'] {
   const score = sample <= 0 ? 0 : Math.min(100, Math.round(25 + 25 * Math.log10(1 + sample)))
-  const label = score >= 75 ? 'élevée' : score >= 50 ? 'moyenne' : score > 0 ? 'faible' : 'aucune'
+  const label = score >= 75 ? 'élevé' : score >= 50 ? 'modéré' : score > 0 ? 'faible' : 'nul'   // « indice de confiance … »
   return { score, label, reasons: [`Échantillon : ${sample} ${unit}`, ...extra] }
 }
 
@@ -164,7 +164,7 @@ export async function execute(plan: Plan, names: Map<number, string>, clubNames:
     case 'club_overview': case 'club_weaknesses': case 'physical_club': {
       const a = await api.get(`/clubs/${cid}/analysis`)
       const rows = (l: Any[]) => l.map((m: Any) => [m.label, fmt(m.value, 2), fmt(m.league_mean, 2), `p${fmt(m.percentile, 0)}`])
-      const cols = ['Indicateur', cname, 'Moy. championnat', 'Percentile']
+      const cols = ['Indicateur', cname, 'Moy. compétition', 'Centile']
       let blocks: Block[]
       if (plan.intent === 'physical_club') {
         const ph = a.physical
@@ -172,8 +172,12 @@ export async function execute(plan: Plan, names: Map<number, string>, clubNames:
           rows: Object.entries(ph.by_type).map(([k, v]: [string, Any]) => [k, v.sessions, fmt(v.total_distance_m, 0), fmt(v.hsr_distance_m, 0), fmt(v.max_speed_kmh, 1)]) }]
           : [{ kind: 'missing', title: 'Physique', text: 'Aucune donnée GPS pour ce club.' }]
       } else if (plan.intent === 'club_weaknesses') {
-        blocks = [{ kind: 'bars', title: `${cname} — faiblesses (percentile vs championnat)`, data: a.weaknesses.map((m: Any) => ({ label: m.label, p0: m.percentile })), keys: [{ key: 'p0', name: 'Percentile' }] },
-          { kind: 'table', title: 'Détail', columns: cols, rows: rows(a.weaknesses) }]
+        // no indicator below the weakness threshold: show the relatively weakest ones, said as such
+        const weak: Any[] = a.weaknesses.length ? a.weaknesses
+          : [...(a.summary ?? [])].filter((m: Any) => m.percentile != null).sort((x: Any, y: Any) => x.percentile - y.percentile).slice(0, 5)
+        blocks = [{ kind: 'bars', title: a.weaknesses.length ? `${cname} — faiblesses (centile face aux autres équipes)`
+          : `${cname} — aucune faiblesse nette : ses 5 indicateurs les moins bons (centile)`, data: weak.map((m: Any) => ({ label: m.label, p0: m.percentile })), keys: [{ key: 'p0', name: 'Centile' }] },
+          { kind: 'table', title: 'Détail', columns: cols, rows: rows(weak) }]
       } else {
         blocks = [{ kind: 'radar', title: `${cname} — profil (percentiles championnat)`, data: a.summary.map((m: Any) => ({ label: m.label, percentile: m.percentile })) },
           { kind: 'table', title: 'Forces', columns: cols, rows: rows(a.strengths) }, { kind: 'table', title: 'Faiblesses', columns: cols, rows: rows(a.weaknesses) }]

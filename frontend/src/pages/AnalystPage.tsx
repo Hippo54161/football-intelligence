@@ -113,7 +113,7 @@ function AnswerView({ a, text }: { a: Answer; text?: string | null }) {
         <span className="badge" title="Comment la question a été comprise">Compris par : {a.plan.source === 'règles' ? 'règles (sans IA)' : 'modèle local'}</span>
         {a.plan.lastN && <span className="badge">{a.plan.lastN} derniers matchs</span>}
         {a.plan.period && <span className="badge">{a.plan.period === 1 ? '1re' : '2e'} mi-temps</span>}
-        <span className="badge">Confiance {a.confidence.label} ({fmt(a.confidence.score, 0)}/100)</span>
+        <span className="badge">Indice de confiance {a.confidence.label} ({fmt(a.confidence.score, 0)}/100)</span>
         <span className="muted">{a.ms} ms</span>
       </div>
       {text && <p className="interp"><span className="kind k-int">interprétation · modèle local</span>{text}</p>}
