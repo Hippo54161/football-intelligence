@@ -28,13 +28,13 @@ export function Pizza({ metrics, max = 18, size = 420 }: { metrics: Any[]; max?:
   }
   return (
     <div className="pizza">
-      <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Profil en percentiles">
+      <svg viewBox={`${-size * 0.28} ${-size * 0.02} ${size * 1.56} ${size * 1.04}`} role="img" aria-label="Profil en percentiles">
         {[25, 50, 75, 100].map((q) => <circle key={q} cx={c} cy={c} r={r0 + ((r1 - r0) * q) / 100} className="pz-ring" />)}
         {shown.map((m, i) => {
           const a0 = i * step + 0.012, a1 = (i + 1) * step - 0.012
           const ro = r0 + ((r1 - r0) * m.percentile) / 100
           const mid = (a0 + a1) / 2
-          const lr = r1 + size * 0.045
+          const lr = r1 + size * (Math.abs(Math.sin(mid)) < 0.35 ? 0.075 + 0.03 * (i % 2) : 0.045)
           const lx = c + lr * Math.sin(mid), ly = c - lr * Math.cos(mid)
           const anchor = Math.abs(Math.sin(mid)) < 0.2 ? 'middle' : Math.sin(mid) > 0 ? 'start' : 'end'
           const vr = Math.max(r0 + 12, ro - 11)
@@ -44,7 +44,7 @@ export function Pizza({ metrics, max = 18, size = 420 }: { metrics: Any[]; max?:
               <path d={arc(a0, a1, r0, r1)} className="pz-bg" />
               <path d={arc(a0, a1, r0, ro)} fill={fam.color} fillOpacity={hover && hover !== m ? 0.45 : 0.92} />
               <text x={c + vr * Math.sin(mid)} y={c - vr * Math.cos(mid)} className="pz-val">{Math.round(m.percentile)}</text>
-              <text x={lx} y={ly} textAnchor={anchor} className="pz-label">{m.label.replace(' /90', '').slice(0, 24)}</text>
+              <text x={lx} y={ly} textAnchor={anchor} className="pz-label">{m.label.replace(' /90', '').slice(0, 26)}</text>
             </g>)
         })}
         <circle cx={c} cy={c} r={r0 - 2} className="pz-core" />
