@@ -197,7 +197,7 @@ function Home({ go }: { go: (t: Tab) => void }) {
           <tr><td>Data Fusion Engine</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Synchronisation événements ↔ GPS par horodatage des coups d'envoi</td></tr>
           <tr><td>Video Intelligence</td><td><span className="badge s-partial">partiel</span></td><td className="small muted">Ingestion, chronologie manuelle. Vision par ordinateur : {health ? (health.video_runtime.opencv ? 'OpenCV présent' : 'non installée') : '…'}</td></tr>
           <tr><td>StatsBomb Open Data</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Import gratuit de vrais matchs (Données → Matchs StatsBomb)</td></tr>
-          <tr><td>AI Football Analyst</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Questions en français → analyses ; modèle local optionnel (WebGPU / Ollama)</td></tr>
+          <tr><td>Analyste IA</td><td><span className="badge s-processed">opérationnel</span></td><td className="small muted">Questions en français → analyses ; modèle local optionnel (WebGPU / Ollama)</td></tr>
           <tr><td>Connecteurs (Opta, Wyscout…)</td><td><span className="badge">préparés</span></td><td className="small muted">Nécessitent licences et clés API</td></tr>
           <tr><td>Stockage</td><td><span className="badge s-processed">local</span></td><td className="small muted">Base de données et fichiers dans ce navigateur uniquement ; sauvegarde et restauration depuis la barre latérale</td></tr>
         </tbody></table>
