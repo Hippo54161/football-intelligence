@@ -102,7 +102,7 @@ function Header({ r, rt, openClub }: { r: Any; rt: Any; openClub: (id: number) =
         <div className="ring" style={{ borderColor: rateColor(mr?.rating), color: mr?.rating != null ? rateColor(mr.rating) : undefined }}><b>{fmtRating(mr?.rating)}</b><span>/10</span></div>
         <div className="small muted">{mr?.rating != null
           ? <>Note moyenne · {mr.rated_matches} match{mr.rated_matches > 1 ? 's' : ''} noté{mr.rated_matches > 1 ? 's' : ''}{mr.rated_matches < 5 ? ' (petit échantillon)' : ''}</>
-          : (mr?.reason ?? 'Note non disponible')}
+          : rt == null ? 'Calcul de la note…' : (mr?.reason ?? 'Note non disponible')}
           {score != null && <><br />Profil au poste : {fmt(score, 0)}e centile{rt.rank ? ` · ${rt.rank}e / ${rt.ranked_n}` : ''}</>}</div>
       </div>
     </section>
