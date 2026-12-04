@@ -7,6 +7,8 @@ const WD = 'https://www.wikidata.org/w/api.php'
 const COMMONS = 'https://commons.wikimedia.org/w/api.php'
 const FOOTBALLER = 'Q937857'
 
+const LOOKUP_VERSION = '2:'
+
 export type Photo = { photo_url: string | null; photo_credit: string | null; photo_page: string | null }
 
 export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -71,15 +73,17 @@ export async function lookupPhoto(names: string[], nationality?: string | null):
   const meta = ii?.extmetadata ?? {}
   const author = meta.Artist?.value ? strip(meta.Artist.value) : null
   const licence = meta.LicenseShortName?.value ? strip(meta.LicenseShortName.value) : null
-  const url = ii?.thumburl ?? ii?.url
-  if (!url || !licence || !String(url).startsWith('https://upload.wikimedia.org/')) return none
+  const raw = String(ii?.thumburl ?? ii?.url ?? '').split('?')[0]   // drop tracking parameters
+  const url = /^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(raw) ? raw : null
+  if (!url || !licence) return none
   return { photo_url: url, photo_credit: `${author ?? 'Auteur non indiqué'} · ${licence} · Wikimedia Commons`, photo_page: ii.descriptionurl ?? null }
 }
 
 /** Fill missing photos for these players ({id, name, short_name?, nationality?, photo_checked?}); a player already
     looked up is never re-checked. */
 export async function ensurePhotos(players: Any[], onPhoto: (id: number, p: Photo) => void, concurrency = 2) {
-  const todo = players.filter((p) => !p.photo_checked && p.id != null)
+  // 'photo_checked' starting with LOOKUP_VERSION = already looked up with the current rules
+  const todo = players.filter((p) => !p.photo_url && !String(p.photo_checked ?? '').startsWith(LOOKUP_VERSION) && p.id != null)
   let i = 0
   const worker = async () => {
     while (i < todo.length) {

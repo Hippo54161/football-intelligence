@@ -46,12 +46,12 @@ def set_player_photo(pid: int, body: PlayerPhoto, db: Session = Depends(get_db))
     p = db.get(Player, pid)
     if not p:
         raise HTTPException(404, "Joueur inconnu")
-    if body.photo_url and not body.photo_url.startswith("https://upload.wikimedia.org/"):
+    if body.photo_url and not body.photo_url.startswith(("https://upload.wikimedia.org/", "https://thumb.wikimedia.org/")):
         raise HTTPException(422, "Seules les photos de Wikimedia Commons sont acceptées")
     if body.photo_url and not body.photo_credit:
         raise HTTPException(422, "Crédit (auteur et licence) obligatoire")
     p.photo_url, p.photo_credit, p.photo_page = body.photo_url, body.photo_credit, body.photo_page
-    p.photo_checked = datetime.utcnow().date().isoformat()
+    p.photo_checked = f"2:{datetime.utcnow().date().isoformat()}"   # '2:' = lookup rules version
     db.commit()
     return {"id": pid, "photo_url": p.photo_url, "photo_credit": p.photo_credit, "photo_page": p.photo_page, "photo_checked": p.photo_checked}
 
