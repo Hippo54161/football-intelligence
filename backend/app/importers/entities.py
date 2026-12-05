@@ -74,6 +74,8 @@ def get_or_create_match(db: Session, d: date, club_id: int, opponent_id: int, ve
         m = Match(date=d, home_club_id=home, away_club_id=away, season=season, competition=competition)
         db.add(m)
         db.flush()
+    elif competition and m.competition and m.competition != competition and m.competition.startswith(competition):
+        m.competition = competition   # an earlier import kept the round in the name ("R3 — Journée 9")
     return m
 
 

@@ -171,3 +171,14 @@ def test_fff_round_goes_to_stage_and_club_table_is_league_only(db, tmp_path):
     assert ident["table_partial"] is True          # FC A played 2 league games, AS B and AS D one each
     conv = next(m for m in a["offense"]["metrics"] if m["key"] == "shot_conversion")
     assert conv["value"] == 0.4                    # 4 goals / 10 shots in the only match with shots, not 10 / 10
+
+
+def test_reimport_cleans_round_out_of_competition_name(db, tmp_path):
+    p = tmp_path / "t.csv"
+    row = {"Team": "FC A", "Opponent": "AS B", "Date": "2026-09-06", "Venue": "Home", "Goals For": 1, "Goals Against": 0}
+    pd.DataFrame([{**row, "Competition": "R3 — Journée 2"}]).to_csv(p, index=False)
+    import_stats(db, rec(db), p)
+    pd.DataFrame([{**row, "Competition": "R3", "Round": "Journée 2"}]).to_csv(p, index=False)
+    import_stats(db, rec(db), p)
+    m = db.scalars(select(Match)).one()
+    assert (m.competition, m.stage) == ("R3", "Journée 2")
