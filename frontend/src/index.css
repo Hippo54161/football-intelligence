@@ -687,3 +687,11 @@ label.check { display: flex; gap: 8px; align-items: flex-start; flex-direction: 
 .wc-loader h2 { margin: 2px 0 2px; font-size: 24px; letter-spacing: -.01em; }
 .wc-loader p { color: var(--text-secondary); max-width: 860px; margin: 0; }
 .wc-loader .boot-bar { margin-top: 6px; }
+/* chronomètre + moments to code */
+.manual-clock { display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
+.mc-time { text-align: center; font-size: 56px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--accent); }
+.moments { display: flex; flex-wrap: wrap; gap: 6px; }
+.moment { border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-primary); border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.moment:hover { border-color: var(--accent); }
+.moment.goal { border-color: rgba(245, 228, 0, .5); }
+.moment.done { opacity: .55; }

@@ -165,3 +165,16 @@ def test_detection_results_become_match_data_for_both_clubs():
     c.post(f"/api/videos/{vid}/vision/publish", json={"home": "Vision Maroon HS", "away": "Vision White HS", "a_is": "home", "date": "2022-10-15"})
     files = [f for f in c.get("/api/files").json()["files"] if f["filename"].startswith("Détection vidéo — detect_pub.mp4")]
     assert len(files) == 1
+
+
+def test_moments_are_a_coding_todo_list_not_events():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    cl = TestClient(app)
+    vid = cl.post("/api/videos/link", json={"url": "https://app.veo.co/matches/test-match"}).json()["id"]
+    r = cl.put(f"/api/videos/{vid}/coding/moments", json={"source": "Veo (repérage automatique)", "moments": [
+        {"t": 473, "team": "home", "kind": "shot", "label": "Tir au but"}, {"t": 4710, "team": "away", "kind": "goal", "label": "But"}]})
+    assert r.status_code == 200 and r.json()["moments"][0]["source"].startswith("Veo")
+    c = cl.get(f"/api/videos/{vid}/coding").json()
+    assert len(c["moments"]) == 2 and c["actions"] == [] and c["video"]["has_file"] is False
+    assert cl.put(f"/api/videos/{vid}/coding/moments", json={"source": "x", "moments": [{"t": 1, "team": "left", "label": "a"}]}).status_code == 422

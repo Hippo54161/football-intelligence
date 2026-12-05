@@ -118,6 +118,7 @@ def _coding(v: VideoAsset) -> dict:
     c.setdefault("setup", None)
     c.setdefault("roster", {"home": [], "away": []})
     c.setdefault("actions", [])
+    c.setdefault("moments", [])
     return c
 
 
@@ -134,6 +135,31 @@ def clock(t: float, s: dict) -> tuple[int, int, int]:
         return 2, int(sec // 60), int(sec % 60)
     sec = max(0.0, t - (k1 or 0))
     return 1, int(sec // 60), int(sec % 60)
+
+
+class Moment(BaseModel):
+    t: float = Field(ge=0)            # video / recording time in seconds
+    team: str | None = None           # home | away | None (unknown)
+    kind: str = "other"               # shot | goal | other
+    label: str = Field(min_length=1, max_length=80)
+
+
+class Moments(BaseModel):
+    source: str = Field(min_length=1, max_length=120)   # e.g. « Veo (repérage automatique) »
+    moments: list[Moment] = Field(max_length=500)
+
+
+@router.put("/videos/{vid}/coding/moments")
+def set_moments(vid: int, body: Moments, db: Session = Depends(get_db)):
+    """Moments spotted elsewhere (e.g. a camera platform's automatic tags): a to-do list for coding, never published as events.
+    They carry no location or player, so they only guide the analyst to the right time."""
+    v = _video(db, vid)
+    c = _coding(v)
+    if any(m.team not in (None, "home", "away") or m.kind not in ("shot", "goal", "other") for m in body.moments):
+        raise HTTPException(422, "Équipe : home, away ou vide ; type : shot, goal ou other")
+    c["moments"] = [{**m.model_dump(), "source": body.source} for m in sorted(body.moments, key=lambda m: m.t)]
+    _save(db, v, c)
+    return {"moments": c["moments"]}
 
 
 @router.get("/videos/{vid}/coding")

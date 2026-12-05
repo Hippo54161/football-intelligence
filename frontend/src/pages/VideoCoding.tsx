@@ -9,7 +9,7 @@ import { checks, KEY_HELP, KEYMAP, liveStats, matchMinute, parseRoster, shotsXg,
 
 type Side = 'home' | 'away'
 type Player = { name: string; number: number | null; position: string | null; starter: boolean; in_min: number | null; out_min: number | null }
-type Coding = { video: Any; action_types: Record<string, string>; setup: Any; roster: Record<Side, Player[]>; actions: Any[]; published: Any }
+type Coding = { video: Any; action_types: Record<string, string>; setup: Any; roster: Record<Side, Player[]>; actions: Any[]; published: Any; moments?: Any[] }
 /** One interface over the YouTube player and a native <video>. */
 type Clock = { now: () => number; seek: (t: number) => void; playing: () => boolean; play: () => void; pause: () => void }
 
@@ -126,10 +126,56 @@ function CodingWorkspace({ vid }: { vid: number }) {
         <Publish vid={vid} c={c} onDone={reload} setMsg={setMsg} />
         {msg && <p className="small">{msg}</p>}
       </Card>
+      {c.setup && <MomentsCard vid={vid} c={c} clock={clock} onChange={reload} />}
       {step === 'match' && <SetupForm vid={vid} c={c} clock={clock} onSaved={() => { reload(); setStep('roster') }} />}
       {step === 'roster' && c.setup && <RosterForm vid={vid} c={c} onSaved={() => { reload(); setStep('code') }} />}
       {step === 'code' && c.setup && <CodePanel vid={vid} c={c} clock={clock} onChange={reload} />}
     </>
+  )
+}
+
+/** Parses « mm:ss », « mmm:ss » (100:17) or « h:mm:ss » into seconds. */
+export const parseTime = (s: string): number | null => {
+  const p = s.trim().split(':').map((x) => Number(x))
+  if (p.length < 2 || p.length > 3 || p.some((x) => !Number.isFinite(x) || x < 0)) return null
+  return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1]
+}
+
+/** Chronomètre mode: the video plays elsewhere (Veo, a TV, the stands…); a match clock gives the time of each coded action. */
+function ManualClock({ url, clockRef }: { url?: string | null; clockRef: MutableRefObject<Clock | null> }) {
+  const st = useRef({ base: 0, startedAt: 0, running: false })
+  const [, tick] = useState(0)
+  const [goto, setGoto] = useState('')
+  useEffect(() => {
+    const now = () => st.current.base + (st.current.running ? (performance.now() - st.current.startedAt) / 1000 : 0)
+    clockRef.current = {
+      now, playing: () => st.current.running,
+      seek: (t) => { st.current.base = Math.max(0, t); st.current.startedAt = performance.now(); tick((x) => x + 1) },
+      play: () => { if (!st.current.running) { st.current.startedAt = performance.now(); st.current.running = true; tick((x) => x + 1) } },
+      pause: () => { if (st.current.running) { st.current.base = now(); st.current.running = false; tick((x) => x + 1) } },
+    }
+    const id = setInterval(() => tick((x) => x + 1), 250)
+    return () => clearInterval(id)
+  }, [clockRef])
+  const c = clockRef.current
+  const t = c?.now() ?? 0
+  return (
+    <div className="manual-clock">
+      <div className="mc-time" aria-live="off">{hhmmss(t)}</div>
+      <div className="actions" style={{ justifyContent: 'center' }}>
+        {[-10, -5, -1].map((d) => <button key={d} className="btn ghost sm" onClick={() => c?.seek(t + d)}>{d} s</button>)}
+        <button className="btn" onClick={() => (c?.playing() ? c.pause() : c?.play())}>{c?.playing() ? '⏸ Pause' : '▶ Démarrer'}</button>
+        {[1, 5, 10].map((d) => <button key={d} className="btn ghost sm" onClick={() => c?.seek(t + d)}>+{d} s</button>)}
+      </div>
+      <div className="actions" style={{ justifyContent: 'center' }}>
+        <input value={goto} onChange={(e) => setGoto(e.target.value)} placeholder="Aller à 78:40" style={{ width: 140 }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { const v = parseTime(goto); if (v != null) { c?.seek(v); setGoto('') } } }} />
+        <button className="btn ghost sm" onClick={() => { const v = parseTime(goto); if (v != null) { c?.seek(v); setGoto('') } }}>Aller</button>
+        {url && /^https?:/.test(url) && <a className="btn ghost sm" href={url} target="_blank" rel="noreferrer">Ouvrir la vidéo ↗</a>}
+      </div>
+      <p className="small muted">Mode chronomètre : la vidéo se regarde à côté (par exemple sur la page Veo du match, dans un autre onglet).
+        Calez ce chronomètre sur le temps affiché par la vidéo, puis codez chaque action : elle prend le temps du chronomètre. Aucune image n'est récupérée.</p>
+    </div>
   )
 }
 
@@ -171,7 +217,7 @@ function VideoPlayer({ c, clockRef }: { c: Coding; clockRef: MutableRefObject<Cl
     }).catch(() => setFail('Lecteur YouTube indisponible (connexion ?).'))
     return () => { alive = false; player?.destroy?.() }
   }, [c.video.youtube_id]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!c.video.youtube_id && !c.video.has_file) return <Empty>Lien non lisible dans l'application : seuls les liens YouTube et les fichiers importés le sont.</Empty>
+  if (!c.video.youtube_id && !c.video.has_file) return <ManualClock url={c.video.url} clockRef={clockRef} />
   return (
     <>
       {c.video.youtube_id ? <div className="yt" ref={host} /> : <video ref={video} src={src ?? undefined} controls className="yt" />}
@@ -310,6 +356,17 @@ function CodePanel({ vid, c, clock, onChange }: { vid: number; c: Coding; clock:
   const [xgModel, setXgModel] = useState<XgModel | null>(null)
   useEffect(() => { api.get('/xg/model').then(setXgModel).catch(() => setXgModel(null)) }, [])
 
+  useEffect(() => {   // a moment clicked in « Moments à coder » preselects the team and the shot
+    const h = (e: Event) => {
+      const d = (e as CustomEvent).detail as { team?: Side; kind: string }
+      if (d.team) { setTeam(d.team); setPlayer('') }
+      if (d.kind === 'shot' || d.kind === 'goal') {
+        typeRef.current = 'shot'; outcomeRef.current = d.kind === 'goal' ? 'goal' : 'on_target'
+        setType('shot'); setOutcome(outcomeRef.current); setStart(null); setT(now10(clock)); setErr('')
+      }
+    }
+    window.addEventListener('fi:coding-preset', h); return () => window.removeEventListener('fi:coding-preset', h)
+  }, [clock])
   const chooseType = (k: string) => {
     typeRef.current = k; outcomeRef.current = OUTCOMES[k]?.[0]?.v ?? ''
     setType(k); setOutcome(outcomeRef.current); setStart(null); setT(now10(clock)); setErr('')
@@ -537,4 +594,68 @@ function Publish({ vid, c, onDone, setMsg }: { vid: number; c: Coding; onDone: (
     setBusy(false)
   }
   return <button className="btn" disabled={busy || !c.actions.length} onClick={go}>{busy ? 'Publication…' : c.published ? 'Republier dans l\'application' : 'Publier dans l\'application'}</button>
+}
+
+/** Moments spotted by another tool (e.g. Veo's automatic tags): pasted as text, then used as a to-do list for coding. */
+function MomentsCard({ vid, c, clock, onChange }: { vid: number; c: Coding; clock: MutableRefObject<Clock | null>; onChange: () => void }) {
+  const [text, setText] = useState('')
+  const [source, setSource] = useState('Veo (repérage automatique)')
+  const [map, setMap] = useState<Record<string, Side | ''>>({})
+  const [msg, setMsg] = useState('')
+  const moments = c.moments ?? []
+  const parsed = text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const tm = /(\d{1,2}:\d{2}:\d{2}|\d{1,3}:\d{2})/.exec(l)
+    const t = tm ? parseTime(tm[1]) : null
+    const rest = l.replace(tm?.[1] ?? '', ' ').replace(/[|·•\-–—]/g, ' ').replace(/\s+/g, ' ').trim()
+    const kind = /tir|shot/i.test(rest) ? 'shot' : /\bbut\b|goal/i.test(rest) ? 'goal' : 'other'
+    const code = (/\b([A-Z]{2,5})\b\s*$/.exec(rest)?.[1]) ?? null
+    const label = rest.replace(code ?? '', '').trim() || (kind === 'goal' ? 'But' : kind === 'shot' ? 'Tir' : 'Moment')
+    return t == null ? null : { t, kind, code, label }
+  }).filter(Boolean) as { t: number; kind: string; code: string | null; label: string }[]
+  const codes = [...new Set(parsed.map((m) => m.code).filter(Boolean))] as string[]
+  const guess = (code: string): Side | '' => {
+    const n = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z ]/g, '')
+    const h = n(c.setup.home), a = n(c.setup.away)
+    const hit = (name: string) => name.split(' ').some((w) => w.startsWith(code.slice(0, 3))) || name.replace(/ /g, '').includes(code)
+    return hit(h) && !hit(a) ? 'home' : hit(a) && !hit(h) ? 'away' : ''
+  }
+  const sideOf = (code: string | null): Side | null => (code ? ((map[code] ?? guess(code)) || null) : null)
+  const save = async () => {
+    await api.put(`/videos/${vid}/coding/moments`, { source, moments: parsed.map((m) => ({ t: m.t, team: sideOf(m.code), kind: m.kind, label: m.label })) })
+    setText(''); setMsg(`${parsed.length} moment(s) enregistré(s).`); onChange()
+  }
+  // a moment counts as coded when a shot of the same team was coded within 15 s
+  const coded = (m: Any) => c.actions.some((a) => a.type === 'shot' && Math.abs(a.t - m.t) <= 15 && (!m.team || a.team === m.team))
+  const done = moments.filter(coded).length
+  return (
+    <Card title={`Moments à coder (${moments.length})`} span={3}
+      sub="Moments repérés par un autre outil (par exemple les tirs et buts détectés par Veo) : cliquez-en un pour caler le temps et préparer l'action, puis placez-la sur le terrain et choisissez le joueur.">
+      {moments.length > 0 && <>
+        <p className="small">{done}/{moments.length} codé(s) · source : {moments[0].source} · temps de l'enregistrement (avant-match et mi-temps compris).</p>
+        <div className="moments">{moments.map((m: Any, i: number) => (
+          <button key={i} className={`moment ${coded(m) ? 'done' : ''} ${m.kind}`} onClick={() => {
+            clock.current?.seek(Math.max(0, m.t)); clock.current?.pause()
+            window.dispatchEvent(new CustomEvent('fi:coding-preset', { detail: { team: m.team ?? undefined, kind: m.kind } }))
+          }} title={coded(m) ? 'Déjà codé' : 'Caler le temps et préparer l’action'}>
+            <b>{hhmmss(m.t)}</b> {m.kind === 'goal' ? '⚽' : m.kind === 'shot' ? '◎' : '•'} {m.label}
+            <span className="muted"> · {m.team === 'home' ? c.setup.home : m.team === 'away' ? c.setup.away : 'équipe ?'}</span>{coded(m) ? ' ✓' : ''}
+          </button>))}</div>
+        <p className="small warn">Ces moments ne sont pas des statistiques : seules les actions que vous codez (position, joueur, issue) sont publiées.</p>
+      </>}
+      <details open={!moments.length}>
+        <summary className="small">{moments.length ? 'Remplacer la liste' : 'Coller la liste des moments'}</summary>
+        <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Une ligne par moment, par exemple :\n07:53 Tir au but ASL\n78:40 But PUL\n100:18 But ASL'} style={{ width: '100%', marginTop: 6 }} />
+        <div className="form-row">
+          <label className="small">Source <input value={source} onChange={(e) => setSource(e.target.value)} /></label>
+          {codes.map((k) => (
+            <label key={k} className="small">{k} =
+              <select value={map[k] ?? guess(k)} onChange={(e) => setMap({ ...map, [k]: e.target.value as Side | '' })}>
+                <option value="">équipe inconnue</option><option value="home">{c.setup.home}</option><option value="away">{c.setup.away}</option>
+              </select></label>))}
+        </div>
+        <div className="actions"><button className="btn" disabled={!parsed.length} onClick={save}>Enregistrer {parsed.length || ''} moment(s)</button>
+          {msg && <span className="small">{msg}</span>}</div>
+      </details>
+    </Card>
+  )
 }
