@@ -17,6 +17,7 @@ export default function ScoutingPage({ openPlayer }: { openPlayer: (id: number) 
   const [crit, setCrit] = useState<Any>({ min_minutes: 600 })
   const [res, setRes] = useState<Any | null>(null)
   const [sel, setSel] = useState<number[]>([])
+  const [openWhy, setOpenWhy] = useState<number | null>(null)
   const [cmp, setCmp] = useState<Any | null>(null)
 
   useEffect(() => { api.get('/metrics/player').then(setKeys) }, [])
@@ -53,17 +54,27 @@ export default function ScoutingPage({ openPlayer }: { openPlayer: (id: number) 
           {res.notes.map((n: string) => <div key={n} className="warn small">ⓘ {n}</div>)}
           <div className="muted small">{res.method} Saison {res.season}, {res.pool_size} joueurs éligibles.</div>
           <table className="tbl">
-            <thead><tr><th /><th>Joueur</th><th>Club</th><th className="num">Âge</th><th className="num">Min</th><th>Score</th><th>Argument</th><th className="num">Vmax</th></tr></thead>
-            <tbody>{res.results.map((p: Any) => (
+            <thead><tr><th /><th>Joueur</th><th>Club</th><th className="num">Âge</th><th className="num">Min</th><th>Score</th><th>Pourquoi</th><th>Fiabilité</th><th className="num">Vmax</th></tr></thead>
+            <tbody>{res.results.flatMap((p: Any) => [(
               <tr key={p.player_id}>
                 <td><input type="checkbox" checked={sel.includes(p.player_id)} onChange={() => setSel(sel.includes(p.player_id) ? sel.filter((x) => x !== p.player_id) : [...sel, p.player_id].slice(-4))} /></td>
                 <td className="click" onClick={() => openPlayer(p.player_id)}><b>{p.name}</b><div className="muted small">{p.position}</div></td>
                 <td>{p.club}</td><td className="num">{fmt(p.age)}</td><td className="num">{p.minutes}</td>
                 <td><PercentileBar p={p.score} /><div className="muted small">couverture {p.criteria_coverage} %</div></td>
-                <td className="small">{p.argument}</td>
+                <td className="small">{p.argument}{p.weak_point && <div className="muted">À surveiller : {p.weak_point}</div>}
+                  <button className="link small" onClick={() => setOpenWhy(openWhy === p.player_id ? null : p.player_id)}>{openWhy === p.player_id ? 'Masquer le détail' : 'Détail critère par critère'}</button></td>
+                <td><span className={`badge rel-${p.reliability}`} title={p.reliability_note}>{p.reliability}</span><div className="muted small">{p.reliability_note}</div></td>
                 <td className="num small">{p.top_speed_kmh ? `${fmt(p.top_speed_kmh, 1)}` : <span className="muted" title={p.physical_note}>n/d</span>}</td>
-              </tr>
-            ))}</tbody>
+              </tr>), openWhy === p.player_id && (
+              <tr key={`${p.player_id}-why`} className="why-row"><td /><td colSpan={8}>
+                <table className="tbl why">
+                  <thead><tr><th>Critère</th><th className="num">Valeur</th><th>Centile (même poste)</th><th className="num">Poids</th><th className="num">Apport au score</th></tr></thead>
+                  <tbody>{[...p.breakdown].sort((a: Any, b: Any) => b.contribution - a.contribution).map((b: Any) => (
+                    <tr key={b.key}><td>{b.label}</td><td className="num">{fmt(b.value, 2)}</td><td><PercentileBar p={b.percentile} /></td>
+                      <td className="num">{b.weight}</td><td className="num"><b>{fmt(b.contribution, 1)}</b></td></tr>))}</tbody>
+                </table>
+                <p className="small muted">Score {fmt(p.score, 1)} = somme des apports (centile × poids ÷ total des poids des critères mesurés). Critères non mesurés pour ce joueur : ignorés, d'où la couverture.</p>
+              </td></tr>)].filter(Boolean))}</tbody>
           </table>
           <div className="actions"><button className="btn ghost" disabled={sel.length < 2} onClick={async () => setCmp(await api.get(`/compare/players?ids=${sel.join(',')}&min_minutes=${crit.min_minutes}`))}>Comparer la sélection ({sel.length})</button></div>
         </>}

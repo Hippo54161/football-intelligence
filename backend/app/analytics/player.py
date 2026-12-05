@@ -487,13 +487,24 @@ def scout(db: Session, *, position_group_: str | None, age_min: int | None, age_
         if min_top_speed_kmh and top is not None and top < min_top_speed_kmh:
             continue
         best = sorted(parts, key=lambda p: -p["percentile"])[:2]
+        worst = min(parts, key=lambda p: p["percentile"])
+        for p in parts:   # share of the final score brought by each criterion
+            p["contribution"] = round(p["percentile"] * p["weight"] / total_w, 1)
+        minutes = float(r["minutes"] or 0)
+        matches = int(r["appearances"]) if "appearances" in r and pd.notna(r["appearances"]) else None
+        reliability = ("bonne" if minutes >= 900 and coverage >= 0.8 else "moyenne" if minutes >= 450 and coverage >= 0.5 else "faible")
         results.append({
             "player_id": int(pid), "name": r["name"], "club": r["club"], "league": r["league"], "age": r["age"],
             "position": r["position"], "minutes": int(r["minutes"]), "score": round(score, 1),
             "criteria_coverage": round(coverage * 100), "top_speed_kmh": top,
             "physical_note": None if top is not None else "Pas de donnée GPS : critère physique non vérifié",
-            "breakdown": parts,
+            "breakdown": parts, "matches": matches,
             "argument": "Points forts sur les critères : " + ", ".join(f"{b['label']} (p{b['percentile']:.0f})" for b in best),
+            "weak_point": f"{worst['label']} (p{worst['percentile']:.0f})" if worst["percentile"] < 50 else None,
+            "reliability": reliability,
+            "reliability_note": (f"{int(minutes)} min" + (f" sur {matches} match(s)" if matches else "") +
+                                 f", {round(coverage * 100)} % des critères mesurés" +
+                                 (" : échantillon court, classement fragile" if reliability == "faible" else "")),
         })
     results.sort(key=lambda x: (-x["score"], -x["criteria_coverage"]))
     return {"season": season, "pool_size": int(len(pool)), "results": results[:limit],

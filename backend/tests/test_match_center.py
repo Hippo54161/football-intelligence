@@ -198,3 +198,14 @@ def test_goalkeeper_rating_and_competition_stage():
     assert gk["rating"] == 6.8 and "gardien" in mc["gk_formula"].lower()
     mr = c.get(f"/api/players/{gk['player_id']}/ratings?min_minutes=0").json()["match_rating"]
     assert mr["rating"] == 6.8 and mr["matches"][0]["stage"] == "Finale"
+
+
+def test_club_match_list_and_scouting_justification():
+    clubs = c.get("/api/clubs").json()
+    cid = next(x["id"] for x in clubs if x["name"] == "GK Home")
+    rows = c.get(f"/api/clubs/{cid}/analysis").json()["trends"]["matches"]
+    assert rows and rows[0]["stage"] == "Finale" and rows[0]["has_events"] is True and "match_id" in rows[0]
+    res = c.post("/api/scouting", json={"position_group": None, "min_minutes": 0, "weights": {"xg_p90": 2, "shots_p90": 1}}).json()
+    top = res["results"][0]
+    assert top["reliability"] in ("bonne", "moyenne", "faible") and top["reliability_note"]
+    assert abs(sum(b["contribution"] for b in top["breakdown"]) - top["score"]) < 0.3

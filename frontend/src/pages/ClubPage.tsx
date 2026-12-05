@@ -59,6 +59,33 @@ function ClubReport({ r, fusion, openPlayer, clubs }: { r: Any; fusion: Any; ope
       <Card title="Analyse offensive" sub="Comment l'équipe crée et convertit ses occasions, par match." span={1.5}><MetricTable rows={r.offense.metrics} showMean /><Claims items={r.offense.claims} /></Card>
       <Card title="Analyse défensive" sub="Ce que l'équipe concède et comment elle récupère le ballon." span={1.5}><MetricTable rows={r.defense.metrics} showMean /><Claims items={r.defense.claims} /></Card>
 
+      <Card title={`Matchs de la saison (${r.trends.matches.length})`} span={3}
+        sub="Chaque match : phase, résultat, occasions créées et concédées (xG), possession et tirs. « Ouvrir » affiche le match dans le Match Center.">
+        <div style={{ overflowX: 'auto' }}>
+          <table className="tbl club-matches">
+            <thead><tr><th>Date</th><th>Phase</th><th>Adversaire</th><th>Résultat</th><th className="num">xG pour</th><th className="num">xG contre</th>
+              <th>Occasions</th><th className="num">Possession</th><th className="num">Tirs</th><th /></tr></thead>
+            <tbody>{[...r.trends.matches].reverse().map((m: Any) => {
+              const res = m.gf > m.ga ? 'V' : m.gf < m.ga ? 'D' : 'N'
+              const tot = (m.xgf ?? 0) + (m.xga ?? 0) || 1
+              return (
+                <tr key={m.match_id}>
+                  <td>{m.date}</td><td className="small">{m.stage ?? '—'}</td>
+                  <td>{String(m.venue).toLowerCase() === 'home' ? 'vs' : '@'} <b>{m.opponent ?? '?'}</b></td>
+                  <td><span className={`res res-${res}`}>{res}</span> <b>{m.gf}–{m.ga}</b></td>
+                  <td className="num">{m.xgf != null ? fmt(m.xgf, 2) : '—'}</td><td className="num">{m.xga != null ? fmt(m.xga, 2) : '—'}</td>
+                  <td>{m.xgf != null && m.xga != null
+                    ? <div className="cmp-bar" title={`xG ${fmt(m.xgf, 2)} – ${fmt(m.xga, 2)}`} style={{ minWidth: 90 }}><i style={{ width: `${(m.xgf / tot) * 100}%`, background: 'var(--cat-1)' }} /><i style={{ width: `${(m.xga / tot) * 100}%`, background: 'var(--cat-2)' }} /></div>
+                    : <span className="muted small">—</span>}</td>
+                  <td className="num">{m.possession != null ? `${fmt(m.possession, 0)} %` : '—'}</td><td className="num">{m.shots ?? '—'}</td>
+                  <td>{m.has_events && <button className="btn ghost sm" onClick={() => { localStorage.setItem('fi:open-match', String(m.match_id)); location.hash = '#match' }}>Ouvrir</button>}</td>
+                </tr>)
+            })}</tbody>
+          </table>
+        </div>
+        <div className="legend-row small"><span><i className="sw" style={{ background: 'var(--cat-1)' }} />xG pour</span><span><i className="sw" style={{ background: 'var(--cat-2)' }} />xG contre</span>
+          <span className="muted">V = victoire, N = nul, D = défaite (temps réglementaire et prolongation ; tirs au but non comptés)</span></div>
+      </Card>
       <Card title="Forme : points par match (moyenne glissante sur 5 matchs)" sub="Points pris en moyenne sur les 5 derniers matchs ; une courbe qui monte = équipe en forme." span={2}>
         <SeriesLine data={r.trends.matches} x="date" y="points_roll5" name="Points / match (5 derniers)" refY={1.4} />
         <Claims items={r.trends.claims} />

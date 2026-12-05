@@ -27,7 +27,13 @@ export default function MatchCenter() {
   const [stage, setStage] = useState('')
   const [team, setTeam] = useState('')
   useEffect(() => {
-    api.get('/match-center/matches').then((l: Any[]) => { setList(l); if (l.length) setMid(l[0].id) }).catch(() => setList([]))
+    api.get('/match-center/matches').then((l: Any[]) => {
+      setList(l)
+      // a match asked for by another page (Clubs → « Ouvrir »)
+      const want = Number(localStorage.getItem('fi:open-match'))
+      localStorage.removeItem('fi:open-match')
+      if (l.length) setMid(l.some((m) => m.id === want) ? want : l[0].id)
+    }).catch(() => setList([]))
   }, [])
   const comps = [...new Set((list ?? []).map((m) => m.competition).filter(Boolean))].sort()
   const byComp = (list ?? []).filter((m) => !comp || m.competition === comp)

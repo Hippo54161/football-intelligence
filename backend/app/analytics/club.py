@@ -8,7 +8,7 @@ import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Club, Event, GpsSession, ImportedFile, Player, TeamMatchStat
+from ..models import Club, Event, GpsSession, ImportedFile, Match, Player, TeamMatchStat
 from ..stats_registry import (POSITION_GROUP_LABELS, POSITION_PROFILE_METRICS, TEAM_STATS, metric_higher_is_better,
                               metric_label)
 from .confidence import claim, confidence_index, sample_score_matches
@@ -196,8 +196,17 @@ def club_analysis(db: Session, club_id: int, season: str | None = None) -> dict:
     mine["xgd"] = mine["xgf"] - mine["xga"]
     mine["pts_roll5"] = mine["pts"].rolling(5, min_periods=3).mean()
     mine["xgd_roll5"] = mine["xgd"].rolling(5, min_periods=3).mean()
-    trend_rows = [{"date": r.date.isoformat(), "opponent": names.get(r.opp_id), "venue": r.venue, "gf": int(r.gf),
+    mids = [int(m) for m in mine["match_id"].tolist()]
+    stage_of = {m.id: m.stage for m in db.scalars(select(Match).where(Match.id.in_(mids)))}
+    my_stats = {t.match_id: (t.stats or {}) for t in db.scalars(select(TeamMatchStat).where(TeamMatchStat.match_id.in_(mids),
+                                                                                         TeamMatchStat.club_id == club_id))}
+    with_events = set(db.scalars(select(Event.match_id).where(Event.match_id.in_(mids), Event.club_id == club_id).distinct()))
+    trend_rows = [{"match_id": int(r.match_id), "date": r.date.isoformat(), "stage": stage_of.get(int(r.match_id)),
+                   "opponent": names.get(r.opp_id), "venue": r.venue, "gf": int(r.gf),
                    "ga": int(r.ga), "xgf": _num(r.xgf), "xga": _num(r.xga), "points": int(r.pts),
+                   "possession": _num(my_stats.get(int(r.match_id), {}).get("possession")),
+                   "shots": _num(my_stats.get(int(r.match_id), {}).get("shots")),
+                   "has_events": int(r.match_id) in with_events,
                    "points_roll5": _num(r.pts_roll5), "xgd_roll5": _num(r.xgd_roll5)} for r in mine.itertuples()]
     trend_claims = []
     if len(mine) >= 10:

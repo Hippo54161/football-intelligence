@@ -675,3 +675,8 @@ label.check { display: flex; gap: 8px; align-items: flex-start; flex-direction: 
 .gl-list summary::before { content: '+'; display: inline-block; width: 16px; color: var(--text-muted); }
 .gl-list details[open] summary::before { content: '–'; }
 .gl-list p { margin: 6px 0 0 16px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+.res { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: 11px; font-weight: 800; color: #fff; }
+.res-V { background: #1f9d55; } .res-N { background: #7d7d77; } .res-D { background: #dc2626; }
+.badge.rel-bonne { color: #6ee7a0; border-color: #1f9d55; } .badge.rel-moyenne { color: #f2c94c; border-color: #b8860b; } .badge.rel-faible { color: #ff8a8a; border-color: #dc2626; }
+.why-row > td { background: var(--surface-2); }
+.tbl.why { margin: 4px 0; }
