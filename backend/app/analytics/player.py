@@ -507,9 +507,14 @@ def scout(db: Session, *, position_group_: str | None, age_min: int | None, age_
                                  (" : échantillon court, classement fragile" if reliability == "faible" else "")),
         })
     results.sort(key=lambda x: (-x["score"], -x["criteria_coverage"]))
+    notes_extra = []
+    if not results:
+        notes_extra.append(f"Aucun joueur classé : {len(ref)} joueur(s) du poste avec au moins {min_minutes:.0f} minutes, "
+                           "alors qu'il en faut au moins 5 pour calculer des centiles. Baissez les minutes minimum "
+                           "(par exemple 270 pour un tournoi, soit trois matchs complets).")
     return {"season": season, "pool_size": int(len(pool)), "results": results[:limit],
             "method": "Score = moyenne pondérée des percentiles (par poste, saison, temps de jeu minimum).",
-            "notes": ["Aucune donnée financière ou contractuelle n'est utilisée : le budget n'est pas évalué faute de source fiable.",
+            "notes": [*notes_extra, "Aucune donnée financière ou contractuelle n'est utilisée : le budget n'est pas évalué faute de source fiable.",
                       "Classement indicatif : à compléter par une observation vidéo et en direct."]}
 
 
