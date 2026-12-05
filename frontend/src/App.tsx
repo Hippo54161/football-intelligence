@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, fmt, type Any } from './api'
 import { backupWorkspace, onEngineStatus, restoreWorkspace, saveBlob, startEngine, wipeWorkspace, type EngineStatus } from './engine'
 import ClubPage from './pages/ClubPage'
-import { ClaudePage, StatsBombPage, VideoAiPage } from './pages/AiPage'
+import { ClaudePage, StatsBombPage, VideoAiPage, importWorldCup2022 } from './pages/AiPage'
 import AnalystPage, { SourcesPage } from './pages/AnalystPage'
 import MatchCenter from './pages/MatchCenter'
 import VideoCoding from './pages/VideoCoding'
@@ -172,10 +172,11 @@ function Home({ go }: { go: (t: Tab) => void }) {
   const [health, setHealth] = useState<Any | null>(null)
   const [hist, setHist] = useState<Any[]>([])
   const [counts, setCounts] = useState<Record<string, number | null>>({ clubs: null, players: null, matches: null, files: null })
+  const loadCounts = () => Promise.all([api.get('/clubs'), api.get('/players?limit=20000'), api.get('/matches'), api.get('/files')])
+    .then(([c, p, m, f]) => setCounts({ clubs: c.length, players: p.length, matches: m.length, files: f.files.length }))
   useEffect(() => {
     api.get('/health').then(setHealth); api.get('/analyses?limit=8').then(setHist)
-    Promise.all([api.get('/clubs'), api.get('/players?limit=20000'), api.get('/matches'), api.get('/files')])
-      .then(([c, p, m, f]) => setCounts({ clubs: c.length, players: p.length, matches: m.length, files: f.files.length }))
+    loadCounts()
   }, [])
   const tiles: { t: Tab; title: string; text: string }[] = [
     { t: 'match', title: 'Match Center', text: 'Un match, les deux équipes : xG, tirs, momentum, notes, joueur par joueur' },
@@ -192,7 +193,7 @@ function Home({ go }: { go: (t: Tab) => void }) {
         <p>Statistiques, GPS, événements et vidéo croisés dans un moteur de calcul qui tourne dans votre navigateur. Chaque résultat indique sa nature, son indice de confiance et ses limites.</p>
         <div className="actions">
           {counts.files === 0
-            ? <button className="btn" onClick={() => go('data')}>Importer vos premiers fichiers →</button>
+            ? <button className="btn" onClick={() => document.getElementById('wc-loader')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Charger la Coupe du monde 2022 →</button>
             : <button className="btn" onClick={() => go('player')}>Ouvrir un joueur →</button>}
           <button className="btn ghost" onClick={() => go('statsbomb')}>Importer des matchs StatsBomb</button>
         </div>
@@ -202,6 +203,7 @@ function Home({ go }: { go: (t: Tab) => void }) {
           <span className="eyebrow">{{ clubs: 'Clubs', players: 'Joueurs', matches: 'Matchs', files: 'Fichiers importés' }[k]}</span>
           <b className="big-num">{counts[k] ?? '—'}</b>
         </div>))}
+      {counts.files === 0 && <WorldCupLoader onDone={loadCounts} go={go} />}
       {counts.files === 0 && <GettingStarted go={go} />}
       {tiles.map((x) => (
         <button key={x.t} className={`tile tile-link ${x.t === 'match' ? 'b-w4' : 'b-w2'} b-h2`} onClick={() => go(x.t)}>
@@ -243,6 +245,39 @@ const TEMPLATES: { name: string; label: string; cols: string[]; note: string }[]
     cols: ['Player Name', 'Session Date', 'Session Title', 'Duration (min)', 'Total Distance (m)', 'Max Speed (km/h)', 'HSR Distance (m)',
       'Sprint Distance (m)', 'Sprints', 'Accelerations', 'Decelerations'] },
 ]
+
+/** One click to fill an empty app with real data: the 64 matches of the 2022 World Cup (StatsBomb Open Data). */
+function WorldCupLoader({ onDone, go }: { onDone: () => void; go: (t: Tab) => void }) {
+  const [state, setState] = useState<{ done: number; total: number; label: string } | null>(null)
+  const [result, setResult] = useState<string | null>(null)
+  const stop = useRef({ current: false }).current
+  const run = async () => {
+    setResult(null); stop.current = false; setState({ done: 0, total: 64, label: 'Liste des matchs…' })
+    try {
+      const r = await importWorldCup2022((done, total, label) => setState({ done, total, label }), stop)
+      setResult(stop.current ? 'Chargement interrompu : relancez-le pour reprendre (les matchs déjà chargés ne sont pas refaits).'
+        : r.failed ? `${r.total - r.failed} matchs chargés, ${r.failed} en échec (connexion ?) : relancez pour les compléter.` : '')
+    } catch (e) { setResult(`Chargement impossible : ${String(e)}`) }
+    setState(null); onDone()
+  }
+  const pct = state ? Math.round((state.done / state.total) * 100) : 0
+  return (
+    <section id="wc-loader" className="tile b-w12 b-h2 wc-loader">
+      <span className="eyebrow">Démarrer en un clic</span>
+      <h2>Charger la Coupe du monde 2022</h2>
+      <p>Les 64 matchs, avec toutes les actions localisées (tirs, passes, pressing), les compositions, les notes et les fiches des joueurs.
+        Données gratuites StatsBomb Open Data, téléchargées directement depuis leur dépôt public, environ 3 Mo par match. Compter 3 à 5 minutes ; l'application reste utilisable pendant le chargement.</p>
+      {state ? <>
+        <div className="boot-bar"><i style={{ width: `${Math.max(3, pct)}%` }} /></div>
+        <div className="actions"><span className="small">{state.done}/{state.total} · {state.label}</span>
+          <button className="btn ghost sm" onClick={() => { stop.current = true }}>Interrompre</button></div>
+      </> : <div className="actions"><button className="btn" onClick={run}>Charger les 64 matchs</button>
+        <button className="btn ghost" onClick={() => go('statsbomb')}>Choisir une autre compétition</button></div>}
+      {result && <p className="small warn">{result}</p>}
+      <p className="muted small">Données StatsBomb (Hudl), licence Open Data : à créditer en cas de publication. Rien n'est envoyé ailleurs : tout reste dans ce navigateur.</p>
+    </section>
+  )
+}
 
 function GettingStarted({ go }: { go: (t: Tab) => void }) {
   return (

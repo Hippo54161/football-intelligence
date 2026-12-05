@@ -58,6 +58,29 @@ function ApiKey({ onChange }: { onChange: (k: boolean) => void }) {
   )
 }
 
+/** Downloads one StatsBomb Open Data match (events + lineups) and imports it into the engine. */
+export async function importStatsBombMatch(m: Any, competition: string, season: string, eventTeams: string[] | null = null, force = false) {
+  const [events, lineups] = await Promise.all([
+    fetch(`${SB}/events/${m.match_id}.json`).then((r) => r.json()), fetch(`${SB}/lineups/${m.match_id}.json`).then((r) => r.json())])
+  for (const e of events) { if (e.tactics) delete e.tactics.lineup; delete e.related_events }
+  return api.post('/connectors/statsbomb/match', { match: m, events, lineups, competition, season, event_teams: eventTeams, force })
+}
+
+/** One-click demo content: the 64 matches of the 2022 FIFA World Cup (StatsBomb Open Data, free). */
+export async function importWorldCup2022(onProgress: (done: number, total: number, label: string) => void, stop?: { current: boolean }) {
+  const matches: Any[] = await fetch(`${SB}/matches/43/106.json`).then((r) => r.json())
+  matches.sort((a, b) => a.match_date.localeCompare(b.match_date))
+  let failed = 0
+  for (let i = 0; i < matches.length; i++) {
+    if (stop?.current) break
+    const m = matches[i]
+    const label = `${m.home_team.home_team_name} ${m.home_score}-${m.away_score} ${m.away_team.away_team_name}`
+    try { await importStatsBombMatch(m, 'FIFA World Cup', '2022') } catch { failed++ }
+    onProgress(i + 1, matches.length, label)
+  }
+  return { total: matches.length, failed }
+}
+
 function StatsBombUpdater() {
   const [comps, setComps] = useState<Any[]>([])
   const [sel, setSel] = useState('')
@@ -85,13 +108,7 @@ function StatsBombUpdater() {
       const m = chosen[i]
       const label = `${m.match_date} ${m.home_team.home_team_name} ${m.home_score}-${m.away_score} ${m.away_team.away_team_name}`
       try {
-        const [events, lineups] = await Promise.all([
-          fetch(`${SB}/events/${m.match_id}.json`).then((r) => r.json()), fetch(`${SB}/lineups/${m.match_id}.json`).then((r) => r.json())])
-        for (const e of events) { if (e.tactics) delete e.tactics.lineup; delete e.related_events }
-        const r = await api.post('/connectors/statsbomb/match', {
-          match: m, events, lineups, competition: comp.competition_name, season: comp.season_name,
-          event_teams: eventsFor === 'team' && team ? [team] : null, force,
-        })
+        const r = await importStatsBombMatch(m, comp.competition_name, comp.season_name, eventsFor === 'team' && team ? [team] : null, force)
         if (r.status === 'already_imported') { skipped++; setLog((l) => [...l, `= ${label} (déjà importé)`]) } else { ok++; setLog((l) => [...l, `${force ? '↻' : '✓'} ${label}`]) }
       } catch (e) { setLog((l) => [...l, `✗ ${label} : ${String(e)}`]) }
       setPct(Math.round(((i + 1) / chosen.length) * 100))
