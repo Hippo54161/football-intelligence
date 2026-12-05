@@ -222,15 +222,17 @@ export function SourcesPage() {
 /** Données → Sources : fill every player's photo, birth date, height and foot from Wikidata / Commons in one go. */
 function BulkProfiles() {
   const [list, setList] = useState<Any[] | null>(null)
-  const [prog, setProg] = useState<{ done: number; total: number } | null>(null)
+  const [prog, setProg] = useState<{ done: number; total: number; failed: number } | null>(null)
   const [msg, setMsg] = useState('')
   const load = () => api.get('/players?limit=20000').then(setList)
   useEffect(() => { load() }, [])
   const todo = (list ?? []).filter((p) => !String(p.photo_checked ?? '').startsWith('3:'))
   const run = async () => {
-    setMsg(''); setProg({ done: 0, total: todo.length })
-    await ensurePhotos(todo.map((p) => ({ ...p, short_name: p.short_name, name: p.name })), () => undefined, 3, (done, total) => setProg({ done, total }))
-    setProg(null); await load(); setMsg('Terminé. Les joueurs sans correspondance sûre gardent leurs initiales et « non renseigné ».')
+    setMsg(''); setProg({ done: 0, total: todo.length, failed: 0 })
+    const r = await ensurePhotos(todo, () => undefined, 2, (done, total, failed) => setProg({ done, total, failed }))
+    setProg(null); await load()
+    setMsg(r.failed ? `${r.done - r.failed} fiche(s) vérifiée(s), ${r.failed} non joignable(s) pour l'instant (Wikimedia limite les requêtes) : relancez dans quelques minutes, seules les restantes seront traitées.`
+      : 'Terminé. Les joueurs sans correspondance sûre gardent leurs initiales et « non renseigné ».')
   }
   return (
     <Card title="Compléter les fiches joueurs (Wikidata)" span={3}
@@ -238,7 +240,7 @@ function BulkProfiles() {
       {!list ? <div className="loading">…</div> : <>
         <p className="small">{list.length - todo.length} joueur(s) déjà vérifiés sur {list.length} · {todo.length} restant(s).</p>
         {prog ? <><div className="boot-bar"><i style={{ width: `${Math.max(3, (prog.done / Math.max(1, prog.total)) * 100)}%` }} /></div>
-          <p className="small">{prog.done}/{prog.total} joueurs…</p></>
+          <p className="small">{prog.done}/{prog.total} joueurs…{prog.failed ? ` (${prog.failed} à reprendre)` : ''}</p></>
           : <div className="actions"><button className="btn" disabled={!todo.length} onClick={run}>{todo.length ? `Compléter ${todo.length} fiche(s)` : 'Toutes les fiches sont à jour'}</button></div>}
         {msg && <p className="small">{msg}</p>}
         <p className="muted small">Seuls le nom public et la nationalité de chaque joueur sont envoyés à Wikidata. Une valeur déjà présente dans vos données importées n'est jamais remplacée. Wikidata est sous licence CC0 ; les photos de Wikimedia Commons gardent leur auteur et leur licence. Environ 1 à 2 secondes par joueur.</p>

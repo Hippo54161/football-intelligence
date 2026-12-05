@@ -52,9 +52,18 @@ const COUNTRY_ALIASES: Record<string, string[]> = {
 
 async function get(url: string, params: Record<string, string>): Promise<Any> {
   const q = new URLSearchParams({ ...params, format: 'json', origin: '*' })
-  const r = await fetch(`${url}?${q}`)
-  if (!r.ok) throw new Error(`HTTP ${r.status}`)
-  return r.json()
+  // Wikimedia throttles bursts (429, often seen by the browser as a network error): wait and retry
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const r = await fetch(`${url}?${q}`)
+      if (r.ok) return r.json()
+      if (r.status !== 429 && r.status < 500) throw new Error(`HTTP ${r.status}`)
+    } catch (e) {
+      if (attempt >= 4 || (e instanceof Error && e.message.startsWith('HTTP 4'))) throw e
+    }
+    if (attempt >= 4) throw new Error('Wikimedia indisponible')
+    await new Promise((res) => setTimeout(res, 1500 * 2 ** attempt))
+  }
 }
 
 const ids = (claims: Any, prop: string): string[] => (claims?.[prop] ?? []).map((c: Any) => c.mainsnak?.datavalue?.value?.id).filter(Boolean)
@@ -111,10 +120,10 @@ export async function lookupPhoto(names: string[], nationality?: string | null):
 /** Fill missing photos for these players ({id, name, short_name?, nationality?, photo_checked?}); a player already
     looked up is never re-checked. */
 export async function ensurePhotos(players: Any[], onPhoto: (id: number, p: Photo) => void, concurrency = 2,
-  onProgress?: (done: number, total: number) => void) {
+  onProgress?: (done: number, total: number, failed: number) => void): Promise<{ done: number; failed: number }> {
   // 'photo_checked' starting with LOOKUP_VERSION = already looked up with the current rules
   const todo = players.filter((p) => !String(p.photo_checked ?? '').startsWith(LOOKUP_VERSION) && p.id != null)
-  let done = 0
+  let done = 0, failed = 0
   let i = 0
   const worker = async () => {
     while (i < todo.length) {
@@ -125,9 +134,10 @@ export async function ensurePhotos(players: Any[], onPhoto: (id: number, p: Phot
         const photo = await lookupPhoto([short ?? p.name, p.name], p.nationality)
         await api.put(`/players/${p.id}/photo`, photo)
         onPhoto(p.id, photo)
-      } catch { /* offline or rate-limited: tried again on a later visit */ }
-      onProgress?.(++done, todo.length)
+      } catch { failed++ /* offline or still throttled: tried again on a later visit */ }
+      onProgress?.(++done, todo.length, failed)
     }
   }
   await Promise.all(Array.from({ length: concurrency }, worker))
+  return { done, failed }
 }
