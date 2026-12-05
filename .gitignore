@@ -29,3 +29,7 @@ frontend/public/engine/wheels/
 # vision runtime (downloaded / copied by frontend/scripts/fetch-models.mjs)
 frontend/public/models/
 frontend/public/ort/
+
+# end-to-end test outputs
+frontend/playwright-report/
+frontend/test-results/
