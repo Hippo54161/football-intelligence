@@ -130,7 +130,7 @@ def match_from_events(mid, events: list[dict], date: str | None) -> dict:
 # ------------------------------------------------------------------ column suggestions and mapping
 ID_LABELS = {
     "player": "joueur", "club": "club / équipe", "opponent": "adversaire", "date": "date", "season": "saison",
-    "competition": "compétition", "venue": "domicile / extérieur", "position": "poste", "secondary_positions": "postes secondaires",
+    "competition": "compétition", "stage": "journée / tour", "venue": "domicile / extérieur", "position": "poste", "secondary_positions": "postes secondaires",
     "age": "âge", "birth_date": "date de naissance", "nationality": "nationalité", "foot": "pied fort", "height": "taille",
     "weight": "poids", "shirt_number": "numéro", "photo": "photo (URL)", "formation": "système", "coach": "entraîneur",
     "matches": "matchs joués", "result": "résultat", "minute": "minute (événement)", "second": "seconde (événement)",

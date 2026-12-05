@@ -183,7 +183,9 @@ export async function execute(plan: Plan, names: Map<number, string>, clubNames:
           { kind: 'table', title: 'Forces', columns: cols, rows: rows(a.strengths) }, { kind: 'table', title: 'Faiblesses', columns: cols, rows: rows(a.weaknesses) }]
       }
       const list = plan.intent === 'club_weaknesses' ? a.weaknesses : a.summary
-      r = { blocks, facts: [`${cname} : ${a.identity.rank}e sur ${a.identity.teams_in_table}, ${a.identity.points} pts.`, ...list.map((m: Any) => `${m.label} : ${fmt(m.value, 2)} (moyenne ${fmt(m.league_mean, 2)}, percentile ${fmt(m.percentile, 0)}).`)],
+      r = { blocks, facts: [a.identity.table_partial
+        ? `${cname} : ${a.identity.points} pts en ${a.identity.table_played} match(s) de championnat importés (classement officiel non disponible : poule incomplète).`
+        : `${cname} : ${a.identity.rank}e sur ${a.identity.teams_in_table}, ${a.identity.points} pts.`,...list.map((m: Any) => `${m.label} : ${fmt(m.value, 2)} (moyenne ${fmt(m.league_mean, 2)}, percentile ${fmt(m.percentile, 0)}).`)],
         sources: ['Statistiques collectives importées'], limits: a.confidence?.caps ?? [], confidence: { score: a.confidence?.score ?? 0, label: a.confidence?.level ?? '—', reasons: [a.confidence?.method].filter(Boolean) } }
       break
     }

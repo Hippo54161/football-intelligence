@@ -146,3 +146,28 @@ def test_xg_without_shot_is_rejected(db, tmp_path):
     res = import_stats(db, rec(db), p)
     line = db.scalars(select(PlayerStat)).one()
     assert "xg" not in line.stats and any(i["field"] == "xg" for i in res["issues"])
+
+
+def test_fff_round_goes_to_stage_and_club_table_is_league_only(db, tmp_path):
+    """FFF sheets: 'Round' fills Match.stage; the club's table ignores cup games and says when it is partial;
+    shot conversion only uses matches whose shots are known."""
+    from app.analytics.club import club_analysis
+    from app.models import Club
+    p = tmp_path / "teams.csv"
+    pd.DataFrame([
+        {"Team": "FC A", "Opponent": "AS B", "Date": "2026-09-06", "Venue": "Home", "Competition": "R3", "Round": "Journée 2",
+         "Season": "2026-2027", "Goals For": 4, "Goals Against": 2, "Shots": 10},
+        {"Team": "FC A", "Opponent": "ES C", "Date": "2026-09-13", "Venue": "Home", "Competition": "Coupe de France",
+         "Round": "3e tour", "Season": "2026-2027", "Goals For": 3, "Goals Against": 1},
+        {"Team": "FC A", "Opponent": "AS D", "Date": "2026-09-20", "Venue": "Away", "Competition": "R3", "Round": "Journée 3",
+         "Season": "2026-2027", "Goals For": 3, "Goals Against": 0},
+    ]).to_csv(p, index=False)
+    assert import_stats(db, rec(db), p)["imported"] == 3
+    assert {m.stage for m in db.scalars(select(Match))} == {"Journée 2", "3e tour", "Journée 3"}
+    assert {m.competition for m in db.scalars(select(Match))} == {"R3", "Coupe de France"}
+    a = club_analysis(db, db.scalars(select(Club).where(Club.name == "FC A")).one().id, "2026-2027")
+    ident = a["identity"]
+    assert ident["table_competition"] == "R3" and ident["points"] == 6 and ident["table_played"] == 2
+    assert ident["table_partial"] is True          # FC A played 2 league games, AS B and AS D one each
+    conv = next(m for m in a["offense"]["metrics"] if m["key"] == "shot_conversion")
+    assert conv["value"] == 0.4                    # 4 goals / 10 shots in the only match with shots, not 10 / 10

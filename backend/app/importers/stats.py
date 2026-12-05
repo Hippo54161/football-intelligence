@@ -183,7 +183,9 @@ def _import_player_row(db, rec, row, ident, stats, d, club_name, season, comp, r
     match_id = None
     if d and club and opponent:
         opp = get_or_create_club(db, opponent)
-        match_id = get_or_create_match(db, d, club.id, opp.id, venue, season, comp).id
+        m = get_or_create_match(db, d, club.id, opp.id, venue, season, comp)
+        _set_match_stage(m, _val(row, _col(ident, "stage")))
+        match_id = m.id
     q = select(PlayerStat).where(PlayerStat.player_id == player.id, PlayerStat.granularity == granularity)
     q = q.where(PlayerStat.date == d) if d else q.where(PlayerStat.season == season)
     existing = db.scalars(q).first()
@@ -202,6 +204,12 @@ def _import_player_row(db, rec, row, ident, stats, d, club_name, season, comp, r
     if club:
         _extend_history(player, club.name, d or season)
     return True
+
+
+def _set_match_stage(match, stage) -> None:
+    """Matchday / round ('Journée 9', '2e tour') goes on the match, never into the competition name."""
+    if stage and not match.stage:
+        match.stage = str(stage).strip()
 
 
 def _refresh_positions(db: Session, file_id: int) -> None:
@@ -297,6 +305,7 @@ def _import_team_row(db, rec, row, ident, stats, d, club_name, season, comp, row
         club.coach = coach
     opp = get_or_create_club(db, opponent, league=comp)
     match = get_or_create_match(db, d, club.id, opp.id, venue, season, comp)
+    _set_match_stage(match, _val(row, _col(ident, "stage")))
     gf, ga = stats.get("goals_for"), stats.get("goals_against")
     is_home = match.home_club_id == club.id
     for attr, val in (("home_goals", gf if is_home else ga), ("away_goals", ga if is_home else gf)):

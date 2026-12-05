@@ -33,3 +33,6 @@ frontend/public/ort/
 # end-to-end test outputs
 frontend/playwright-report/
 frontend/test-results/
+
+# FFF match sheets and derived CSVs: names of amateur players, kept local (never published)
+data/fff/

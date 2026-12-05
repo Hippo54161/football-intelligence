@@ -82,7 +82,10 @@ def team_profiles(db: Session, season: str | None) -> pd.DataFrame:
         def ratio(a, b):
             return rec[f"{a}_sum"] / rec[f"{b}_sum"] if rec.get(f"{b}_sum") and not np.isnan(rec[f"{b}_sum"]) and rec[f"{b}_sum"] > 0 and not np.isnan(rec[f"{a}_sum"]) else np.nan
 
-        rec["shot_conversion"] = (g["gf"].sum() / rec["shots_for_sum"]) if rec.get("shots_for_sum") and not np.isnan(rec["shots_for_sum"]) else np.nan
+        # goals / shots on the same matches only (shots are often known for a few matches, goals for all)
+        shot_mids = set(t.loc[t["shots_for"].notna(), "match_id"]) if not t.empty and "shots_for" in t else set()
+        shots = t.loc[t["match_id"].isin(shot_mids), "shots_for"].sum() if shot_mids else 0
+        rec["shot_conversion"] = g.loc[g["match_id"].isin(shot_mids), "gf"].sum() / shots if shots else np.nan
         rec["sot_rate"] = ratio("sot_for", "shots_for") * 100
         rec["pass_accuracy"] = ratio("passes_completed", "passes_attempted") * 100
         rec["ppda_calc"] = ratio("opp_passes", "def_actions")
@@ -125,7 +128,11 @@ def club_analysis(db: Session, club_id: int, season: str | None = None) -> dict:
     if profiles.empty or club_id not in profiles.index:
         raise ValueError("Aucun résultat de match importé pour ce club sur cette saison")
     row = profiles.loc[club_id]
-    table = league_table(db, season)
+    # the table only counts the club's league (its most frequent competition), never cup matches
+    comps = matches_frame(db, season)
+    comps = comps[(comps["home"] == club_id) | (comps["away"] == club_id)]["competition"].dropna()
+    table_comp = comps.mode().iloc[0] if len(comps) else None
+    table = league_table(db, season, table_comp)
     rank = next((t for t in table if t["club_id"] == club_id), None)
     rows = team_rows(matches_frame(db, season))
     mine = rows[rows["club_id"] == club_id].copy()
@@ -234,6 +241,9 @@ def club_analysis(db: Session, club_id: int, season: str | None = None) -> dict:
         "type": "club", "season": season, "generated_at": pd.Timestamp.utcnow().isoformat(),
         "identity": {"id": club.id, "name": club.name, "country": club.country, "league": club.league, "coach": club.coach,
                      "rank": rank["rank"] if rank else None, "teams_in_table": len(table), "points": rank["pts"] if rank else None,
+                     "table_competition": table_comp, "table_played": rank["played"] if rank else None,
+                     # teams with unequal match counts = only part of the league is imported: not the official table
+                     "table_partial": len({t["played"] for t in table}) > 1,
                      "record": record(mine), "home": record(mine[mine.venue == "home"]),
                      "away": record(mine[mine.venue == "away"]), "squad_size": squad.get("squad_size"),
                      "history": history},

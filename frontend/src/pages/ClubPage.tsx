@@ -47,7 +47,10 @@ function ClubReport({ r, fusion, openPlayer, clubs }: { r: Any; fusion: Any; ope
     <div className="grid">
       <Card title={`${id.name} — ${r.season}`} sub="Bilan de la saison : résultats, buts et indicateurs clés calculés sur les matchs importés." span={2}>
         <div className="stats">
-          <Stat label="Classement" value={id.rank ? `${id.rank}e / ${id.teams_in_table}` : '—'} sub={`${id.points} pts`} />
+          {id.table_partial
+            ? <Stat label="Championnat (matchs importés)" value={`${id.points} pts`}
+                sub={`en ${id.table_played} match(s) de ${id.table_competition ?? 'championnat'} · pas le classement officiel : tous les matchs de la poule ne sont pas importés`} />
+            : <Stat label="Classement" value={id.rank ? `${id.rank}e / ${id.teams_in_table}` : '—'} sub={`${id.points} pts${id.table_competition ? ` · ${id.table_competition}` : ''}`} />}
           <Stat label="Bilan" value={`${rec.won}V ${rec.drawn}N ${rec.lost}D`} sub={`${rec.gf} buts pour, ${rec.ga} contre`} />
           <Stat label="Domicile" value={`${id.home.points} pts`} sub={`${id.home.won}V ${id.home.drawn}N ${id.home.lost}D`} />
           <Stat label="Extérieur" value={`${id.away.points} pts`} sub={`${id.away.won}V ${id.away.drawn}N ${id.away.lost}D`} />

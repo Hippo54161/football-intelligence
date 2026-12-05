@@ -35,6 +35,7 @@ IDENTITY_ALIASES: dict[str, tuple[str, ...]] = {
     "date": ("date", "matchdate", "sessiondate", "datedumatch", "day"),
     "season": ("season", "saison"),
     "competition": ("competition", "league", "championnat", "comp"),
+    "stage": ("stage", "round", "journee", "tour", "phase", "matchweek", "gameweek"),
     "venue": ("venue", "homeaway", "domicileexterieur", "lieu", "ha"),
     "position": ("position", "pos", "poste", "role"),
     "secondary_positions": ("secondarypositions", "postessecondaires", "otherpositions"),
