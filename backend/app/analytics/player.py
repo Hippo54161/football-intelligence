@@ -93,7 +93,7 @@ def build_profiles(db: Session, season: str | None) -> pd.DataFrame:
         p = players.get(pid)
         agg = add_rates(_aggregate(grp))
         club_id = p.club_id if p else None
-        recs.append({"player_id": int(pid), "name": p.name if p else str(pid), "club_id": club_id,
+        recs.append({"player_id": int(pid), "name": (p.short_name or p.name) if p else str(pid), "club_id": club_id,
                      "club": clubs[club_id].name if club_id in clubs else None,
                      "league": clubs[club_id].league if club_id in clubs else None,
                      "position": p.position if p else None, "group": position_group(p.position if p else None),

@@ -49,7 +49,7 @@ export default function ScoutingPage({ openPlayer }: { openPlayer: (id: number) 
         </select>
         <div className="actions"><button className="btn" onClick={run} disabled={!Object.keys(weights).length}>Rechercher</button></div>
       </Card>
-      <Card title="Shortlist argumentée" sub="Joueurs qui répondent le mieux aux critères, classés, avec les raisons du classement." span={2}>
+      <Card title="Shortlist argumentée" sub="Joueurs qui répondent le mieux aux critères, classés, avec les raisons du classement." span={3}>
         {!res ? <Empty>Définissez les critères puis lancez la recherche.</Empty> : <>
           {res.notes.map((n: string) => <div key={n} className="warn small">ⓘ {n}</div>)}
           <div className="muted small">{res.method} Saison {res.season}, {res.pool_size} joueurs éligibles.</div>
