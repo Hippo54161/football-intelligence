@@ -194,6 +194,7 @@ function VideoPlayer({ c, clockRef }: { c: Coding; clockRef: MutableRefObject<Cl
   }, [c.video.id, c.video.youtube_id, c.video.has_file])
   useEffect(() => {
     if (!c.video.youtube_id) {
+      if (!c.video.has_file) return   // chronomètre mode: ManualClock owns the clock
       clockRef.current = {
         now: () => video.current?.currentTime ?? 0, seek: (t) => { if (video.current) video.current.currentTime = t },
         playing: () => !!video.current && !video.current.paused, play: () => { video.current?.play() }, pause: () => video.current?.pause(),
@@ -218,7 +219,7 @@ function VideoPlayer({ c, clockRef }: { c: Coding; clockRef: MutableRefObject<Cl
       }
     }).catch(() => setFail('Lecteur YouTube indisponible (connexion ?).'))
     return () => { alive = false; player?.destroy?.() }
-  }, [c.video.youtube_id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [c.video.youtube_id, c.video.has_file]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!c.video.youtube_id && !c.video.has_file) return <ManualClock url={c.video.url} clockRef={clockRef} />
   return (
     <>
