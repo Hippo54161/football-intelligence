@@ -34,7 +34,7 @@ export default function CompareTab({ playerId, openPlayer }: { playerId: number;
           {ids.map((id, i) => <span key={id} className="pill" style={{ borderColor: COLORS[i] }}>{ps.find((p) => p.player_id === id)?.name ?? `#${id}`}
             {id !== playerId && <button onClick={() => setIds(ids.filter((x) => x !== id))}>×</button>}</span>)}
           {ids.length < 4 && <input placeholder="Ajouter un joueur…" value={q} onChange={(e) => setQ(e.target.value)} />}
-          {found.slice(0, 6).map((p) => <button key={p.id} className="btn ghost sm" onClick={() => { setIds([...ids, p.id]); setQ('') }}>{p.name} ({p.position ?? '?'})</button>)}
+          {found.slice(0, 6).map((p) => <button key={p.id} className="btn ghost sm" onClick={() => { setIds([...ids, p.id]); setQ('') }} title={p.name}>{p.short_name ?? p.name} ({p.position ?? '?'})</button>)}
           {ids.length >= 2 && <span className="exports">{['pdf', 'xlsx', 'csv'].map((f) => <DownloadButton key={f} className="btn ghost sm" path={`/exports/compare?ids=${ids.join(',')}&format=${f}`}>{f.toUpperCase()}</DownloadButton>)}</span>}
         </div>
         {res?.warnings.map((w: string) => <div key={w} className="warn small">⚠ {w}</div>)}

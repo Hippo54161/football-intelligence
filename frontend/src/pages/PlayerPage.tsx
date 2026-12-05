@@ -15,9 +15,9 @@ import Tactical, { Advanced, CLASS_LABEL, type MapFilters, useMaps } from './pla
 import VideoTab from './player/Video'
 
 const TABS = [
-  ['overview', 'Overview'], ['technical', 'Technical Analysis'], ['tactical', 'Tactical Analysis'], ['physical', 'Physical Performance'],
-  ['gps', 'GPS Tracking'], ['video', 'Video Intelligence'], ['compare', 'Player Comparison'], ['development', 'Development'],
-  ['report', 'Scouting Report'],
+  ['overview', 'Vue d’ensemble'], ['technical', 'Analyse technique'], ['tactical', 'Analyse tactique'], ['physical', 'Physique'],
+  ['gps', 'Suivi GPS'], ['video', 'Vidéo'], ['compare', 'Comparaison'], ['development', 'Progression'],
+  ['report', 'Rapport de scouting'],
 ] as const
 type TabId = typeof TABS[number][0]
 
@@ -32,7 +32,11 @@ export default function PlayerPage({ playerId, setPlayerId, openClub }: { player
   const [filters, setFilters] = useState<MapFilters>({})
   const [statKey, setStatKey] = useState('')
 
-  useEffect(() => { api.get(`/players${q ? `?q=${encodeURIComponent(q)}` : ''}`).then(setList) }, [q])
+  // every player (not only the first 500), sorted by usual name; the search also matches the full registered name
+  useEffect(() => {
+    api.get(`/players?limit=20000${q ? `&q=${encodeURIComponent(q)}` : ''}`)
+      .then((l: Any[]) => setList([...l].sort((a, b) => (a.short_name ?? a.name).localeCompare(b.short_name ?? b.name, 'fr'))))
+  }, [q])
   useEffect(() => {
     if (!playerId) return
     setR(null); setRt(null); setErr(''); setFilters({})
@@ -48,7 +52,7 @@ export default function PlayerPage({ playerId, setPlayerId, openClub }: { player
         <input placeholder="Rechercher un joueur…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={playerId ?? ''} onChange={(e) => { setPlayerId(+e.target.value); setTab('overview') }}>
           <option value="" disabled>{list.length} joueur(s)</option>
-          {list.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.club ?? 'sans club'} ({p.position ?? '?'})</option>)}
+          {list.map((p) => <option key={p.id} value={p.id} title={p.name}>{p.short_name ?? p.name} — {p.club ?? 'sans club'} ({p.position ?? '?'})</option>)}
         </select>
         <label className="small muted" title="Temps de jeu minimum des joueurs du groupe de comparaison">Groupe ≥
           <input type="number" value={minMin} step={90} onChange={(e) => setMinMin(+e.target.value)} style={{ width: 76, marginLeft: 6 }} /> min</label>

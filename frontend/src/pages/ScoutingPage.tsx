@@ -135,7 +135,7 @@ function TacticalFit({ openPlayer }: { openPlayer: (id: number) => void }) {
       </Card>
       <Card title="Profils proches d'un joueur de référence" sub="Joueurs dont les statistiques ressemblent le plus à celles du joueur choisi." span={3}>
         <div className="toolbar"><input placeholder="Joueur de référence…" value={refQ} onChange={(e) => setRefQ(e.target.value)} />
-          {refList.slice(0, 6).map((p) => <button key={p.id} className="btn ghost sm" onClick={async () => { setRefQ(''); setRef(await api.get(`/scouting/reference/${p.id}`)) }}>{p.name}</button>)}</div>
+          {refList.slice(0, 6).map((p) => <button key={p.id} className="btn ghost sm" onClick={async () => { setRefQ(''); setRef(await api.get(`/scouting/reference/${p.id}`)) }} title={p.name}>{p.short_name ?? p.name}</button>)}</div>
         {ref && (ref.results?.length ? <><div className="small">Référence : <b>{ref.reference}</b> · indicateurs : {ref.features.length}</div>
           <table className="tbl"><thead><tr><th>Joueur</th><th>Club</th><th className="num">Âge</th><th className="num">Minutes</th><th className="num">Similarité</th></tr></thead>
             <tbody>{ref.results.map((r: Any) => <tr key={r.player_id} className="click" onClick={() => openPlayer(r.player_id)}><td>{r.name}</td><td>{r.club}</td><td className="num">{fmt(r.age)}</td><td className="num">{fmt(r.minutes)}</td><td className="num">{fmt(r.similarity, 1)} %</td></tr>)}</tbody></table>

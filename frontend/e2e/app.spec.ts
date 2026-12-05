@@ -75,6 +75,9 @@ test('player page: usual name, season rating on /10, match-by-match table', asyn
   await expect(page.locator('.ph-rating')).toContainText('/10')
   await expect(page.locator('.ph-rating')).toContainText('matchs notés')
   await expect(page.getByText('Notes match par match')).toBeVisible()
+  await expect(page.locator('main .subtabs')).toContainText('Vue d’ensemble')
+  await expect(page.locator('main .subtabs')).not.toContainText('Overview')
+  await expect(sel.locator('option', { hasText: 'Lionel Messi —' })).toHaveCount(1)   // usual name in the picker
 })
 
 test('clubs: match list opens the match in the Match Center', async () => {

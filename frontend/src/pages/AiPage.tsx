@@ -147,7 +147,7 @@ function VideoAnalysis({ keyed }: { keyed: boolean }) {
   const [res, setRes] = useState<AnalysisResult | null>(null)
   const [err, setErr] = useState('')
   const signal = useRef({ cancelled: false })
-  useEffect(() => { api.get('/videos').then((v) => setVideos(v.filter((x: Any) => x.meta?.size_bytes))); api.get('/players').then(setPlayers); api.get('/ratings/roles').then(setRoles) }, [])
+  useEffect(() => { api.get('/videos').then((v) => setVideos(v.filter((x: Any) => x.meta?.size_bytes))); api.get('/players?limit=20000').then((l: Any[]) => setPlayers([...l].sort((a, b) => (a.short_name ?? a.name).localeCompare(b.short_name ?? b.name, 'fr')))); api.get('/ratings/roles').then(setRoles) }, [])
   const sec = (s: string) => { const [m, ss] = String(s).split(':').map(Number); return (m || 0) * 60 + (ss || 0) }
   const player = players.find((p) => String(p.id) === String(f.player))
   const role = roleOf(player?.position)
@@ -173,7 +173,7 @@ function VideoAnalysis({ keyed }: { keyed: boolean }) {
       {!videos.length ? <Empty>Importez d'abord une vidéo (MP4, MOV, WebM) dans « Données → Importer des fichiers ».</Empty> : <>
         <div className="form-col">
           <label>Vidéo<select id="v-video" value={f.video ?? ''} onChange={(e) => setF({ ...f, video: e.target.value })}><option value="">—</option>{videos.map((v) => <option key={v.id} value={v.id}>{v.title}</option>)}</select></label>
-          <label>Joueur ciblé<select id="v-player" value={f.player ?? ''} onChange={(e) => setF({ ...f, player: e.target.value })}><option value="">Aucun (analyse collective)</option>{players.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.position ?? '?'})</option>)}</select></label>
+          <label>Joueur ciblé<select id="v-player" value={f.player ?? ''} onChange={(e) => setF({ ...f, player: e.target.value })}><option value="">Aucun (analyse collective)</option>{players.map((p) => <option key={p.id} value={p.id} title={p.name}>{p.short_name ?? p.name} ({p.position ?? '?'})</option>)}</select></label>
           <label>Numéro de maillot<input id="v-shirt" value={f.shirt} onChange={(e) => setF({ ...f, shirt: e.target.value })} placeholder="ex. 7" /></label>
           <label>Couleur du maillot de son équipe<input id="v-color" value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} placeholder="ex. rouge et blanc" /></label>
           <label>Début (min:s)<input id="v-from" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
