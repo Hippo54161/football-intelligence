@@ -209,3 +209,14 @@ def test_club_match_list_and_scouting_justification():
     top = res["results"][0]
     assert top["reliability"] in ("bonne", "moyenne", "faible") and top["reliability_note"]
     assert abs(sum(b["contribution"] for b in top["breakdown"]) - top["score"]) < 0.3
+
+
+def test_wikidata_identity_fills_only_empty_fields():
+    pid = c.get("/api/players").json()[0]["id"]
+    r = c.put(f"/api/players/{pid}/photo", json={"wikidata_id": "Q615", "birth_date": "1987-06-24", "height_cm": 169, "foot": "gauche"}).json()
+    assert r["birth_date"] == "1987-06-24" and r["height_cm"] == 169 and r["foot"] == "gauche" and r["photo_checked"].startswith("3:")
+    # a second source never overwrites, and absurd values are refused
+    r = c.put(f"/api/players/{pid}/photo", json={"wikidata_id": "Q1", "birth_date": "2001-01-01", "height_cm": 250}).json()
+    assert r["birth_date"] == "1987-06-24" and r["height_cm"] == 169
+    p = next(x for x in c.get("/api/players?limit=5000").json() if x["id"] == pid)
+    assert p["age"] is not None and p["age"] >= 38

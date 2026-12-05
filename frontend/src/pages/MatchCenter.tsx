@@ -83,7 +83,7 @@ function MatchView({ mid }: { mid: number }) {
     if (!d?.lineups) return
     const all = [...d.lineups.home, ...d.lineups.away].map((p: Any) => ({ ...p, id: p.player_id, short_name: p.name, name: p.full_name ?? p.name }))
     ensurePhotos(all, (pid, photo) => setD((cur: Any) => cur && ({ ...cur, lineups: Object.fromEntries((['home', 'away'] as Side[]).map((s) =>
-      [s, cur.lineups[s].map((x: Any) => (x.player_id === pid ? { ...x, ...photo, photo_checked: '2:now' } : x))])) })))
+      [s, cur.lineups[s].map((x: Any) => (x.player_id === pid ? { ...x, ...photo, photo_checked: '3:now' } : x))])) })))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d?.match?.id])
   if (err) return <Card span={3}><div className="error">{err}</div></Card>

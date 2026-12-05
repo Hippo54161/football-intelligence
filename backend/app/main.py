@@ -21,7 +21,7 @@ from . import video as video_engine
 from .analytics.club import club_analysis
 from .analytics.fusion import fuse_club, fuse_player_match
 from .analytics.league import league_table, seasons_available
-from .analytics.player import build_profiles, comparison_pool, metric_table, player_analysis, player_stat_keys, scout
+from .analytics.player import build_profiles, comparison_pool, metric_table, player_analysis, player_stat_keys, scout, _age
 from .analytics.prediction import predict_match
 from .db import DATABASE_URL, FILES_DIR, get_db, init_db
 from .gps.metrics import DEFAULT_THRESHOLDS, compute_metrics, downsample_for_display
@@ -418,7 +418,8 @@ def players(club_id: int | None = None, q: str | None = None, limit: int = 500, 
         query = query.where(Player.name.ilike(f"%{q}%") | Player.short_name.ilike(f"%{q}%"))
     names = {c.id: c.name for c in db.scalars(select(Club))}
     return [{"id": p.id, "name": p.name, "short_name": p.short_name, "club_id": p.club_id, "club": names.get(p.club_id), "position": p.position,
-             "group": position_group(p.position), "age": p.age, "nationality": p.nationality}
+             "group": position_group(p.position), "age": _age(p), "nationality": p.nationality,
+             "photo_url": p.photo_url, "photo_checked": p.photo_checked}
             for p in db.scalars(query.limit(max(1, min(limit, 20000))))]
 
 

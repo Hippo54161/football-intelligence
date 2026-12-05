@@ -161,7 +161,8 @@ function Overview({ r, rt, openClip }: { r: Any; rt: Any; openClip: (k: string) 
         <table className="tbl"><tbody>
           {[['Âge', id.age != null ? `${id.age} ans` : null], ['Date de naissance', id.birth_date], ['Nationalité', id.nationality], ['Club actuel', id.club],
             ['Poste principal', id.position], ['Postes secondaires', id.secondary_positions], ['Pied fort', id.foot], ['Taille', id.height_cm ? `${id.height_cm} cm` : null],
-            ['Poids', id.weight_kg ? `${id.weight_kg} kg` : null], ['Numéro', id.shirt_number], ['Compétition', id.competition ?? id.league], ['Base des données', id.data_basis]]
+            ['Poids', id.weight_kg ? `${id.weight_kg} kg` : null], ['Numéro', id.shirt_number], ['Compétition', id.competition ?? id.league], ['Base des données', id.data_basis],
+            ['Source de l’identité', id.wikidata_id ? <a href={`https://www.wikidata.org/wiki/${id.wikidata_id}`} target="_blank" rel="noreferrer">Wikidata {id.wikidata_id} (âge, taille, pied si absents des données importées)</a> : null]]
             .map(([k, v]) => <tr key={k as string}><td className="muted">{k}</td><td>{v ?? <span className="missing">non renseigné</span>}</td></tr>)}
         </tbody></table>
       </Card>

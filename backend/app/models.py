@@ -47,6 +47,7 @@ class Player(Base):
     photo_credit: Mapped[str | None] = mapped_column(String(400))   # author + licence, shown next to the photo
     photo_page: Mapped[str | None] = mapped_column(String(500))     # file page on Wikimedia Commons
     photo_checked: Mapped[str | None] = mapped_column(String(40))   # ISO date of the last free-photo lookup
+    wikidata_id: Mapped[str | None] = mapped_column(String(20))      # identity matched on Wikidata (source of birth date / height / foot when not imported)
     club_history: Mapped[list | None] = mapped_column(JSON)  # [{"club","from","to"}], only from imported data
     club: Mapped[Club | None] = relationship(back_populates="players")
 

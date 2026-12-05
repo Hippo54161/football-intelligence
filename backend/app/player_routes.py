@@ -1,7 +1,8 @@
 """Player Intelligence API: maps, ratings, development, comparison, report, clips, scouting fit, provenance."""
 from __future__ import annotations
 
-from datetime import datetime
+import re
+from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -37,6 +38,14 @@ class PlayerPhoto(BaseModel):
     photo_url: str | None = None
     photo_credit: str | None = None
     photo_page: str | None = None
+    # identity facts read on the same verified Wikidata item (CC0); they only fill empty fields
+    wikidata_id: str | None = None
+    birth_date: str | None = None
+    height_cm: float | None = None
+    foot: str | None = None
+
+
+LOOKUP_VERSION = "3"   # must match frontend/src/photos.ts
 
 
 @router.put("/players/{pid}/photo")
@@ -51,9 +60,23 @@ def set_player_photo(pid: int, body: PlayerPhoto, db: Session = Depends(get_db))
     if body.photo_url and not body.photo_credit:
         raise HTTPException(422, "Crédit (auteur et licence) obligatoire")
     p.photo_url, p.photo_credit, p.photo_page = body.photo_url, body.photo_credit, body.photo_page
-    p.photo_checked = f"2:{datetime.utcnow().date().isoformat()}"   # '2:' = lookup rules version
+    if body.wikidata_id and re.fullmatch(r"Q\d{1,12}", body.wikidata_id):
+        p.wikidata_id = body.wikidata_id
+        if body.birth_date and not p.birth_date:
+            try:
+                d = date.fromisoformat(body.birth_date)
+                if 1940 <= d.year <= date.today().year - 14:
+                    p.birth_date = d
+            except ValueError:
+                pass
+        if body.height_cm and not p.height_cm and 140 <= body.height_cm <= 215:
+            p.height_cm = round(float(body.height_cm))
+        if body.foot in ("droit", "gauche", "les deux") and not p.foot:
+            p.foot = body.foot
+    p.photo_checked = f"{LOOKUP_VERSION}:{datetime.utcnow().date().isoformat()}"   # lookup rules version
     db.commit()
-    return {"id": pid, "photo_url": p.photo_url, "photo_credit": p.photo_credit, "photo_page": p.photo_page, "photo_checked": p.photo_checked}
+    return {"id": pid, "photo_url": p.photo_url, "photo_credit": p.photo_credit, "photo_page": p.photo_page, "photo_checked": p.photo_checked,
+            "birth_date": p.birth_date.isoformat() if p.birth_date else None, "height_cm": p.height_cm, "foot": p.foot, "wikidata_id": p.wikidata_id}
 
 
 @router.get("/players/{pid}/maps")
