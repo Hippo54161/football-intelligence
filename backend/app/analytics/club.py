@@ -205,7 +205,7 @@ def club_analysis(db: Session, club_id: int, season: str | None = None) -> dict:
                    "opponent": names.get(r.opp_id), "venue": r.venue, "gf": int(r.gf),
                    "ga": int(r.ga), "xgf": _num(r.xgf), "xga": _num(r.xga), "points": int(r.pts),
                    "possession": _num(my_stats.get(int(r.match_id), {}).get("possession")),
-                   "shots": _num(my_stats.get(int(r.match_id), {}).get("shots")),
+                   "shots": _num(my_stats.get(int(r.match_id), {}).get("shots_for")),
                    "has_events": int(r.match_id) in with_events,
                    "points_roll5": _num(r.pts_roll5), "xgd_roll5": _num(r.xgd_roll5)} for r in mine.itertuples()]
     trend_claims = []
