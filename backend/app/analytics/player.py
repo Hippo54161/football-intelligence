@@ -8,6 +8,8 @@ Principles:
 """
 from __future__ import annotations
 
+from collections import Counter
+
 from datetime import date
 
 import numpy as np
@@ -406,8 +408,9 @@ def player_analysis(db: Session, pid: int, season: str | None = None, min_minute
                      "weight_kg": player.weight_kg, "shirt_number": player.shirt_number, "photo_url": player.photo_url, "photo_credit": player.photo_credit, "photo_page": player.photo_page,
                      "photo_checked": player.photo_checked, "wikidata_id": player.wikidata_id,
                      "birth_date": player.birth_date.isoformat() if player.birth_date else None,
-                     "club_history": player.club_history or [], "competition": next(iter(
-                         {c for c in db.scalars(select(PlayerStat.competition).where(PlayerStat.player_id == pid)) if c}), None),
+                     "club_history": player.club_history or [], "competition": next(iter(Counter(   # the competition he plays most (league over cups)
+                         c for c in db.scalars(select(PlayerStat.competition).where(PlayerStat.player_id == pid)) if c
+                     ).most_common(1)), (None,))[0],
                      "minutes": _num(minutes), "starts": totals.get("starts"), "appearances": totals.get("appearances"),
                      "sub_appearances": (totals["appearances"] - totals["starts"]) if "appearances" in totals and "starts" in totals else None,
                      "data_basis": "match par match" if row["basis"] == "match" else "totaux de saison"},
