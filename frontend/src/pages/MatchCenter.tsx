@@ -10,6 +10,7 @@ import EventExplorer from './match/EventExplorer'
 import { GoalMouth, PlayerDetail, Segments, ShotDetail } from './match/Advanced'
 import { Avatar, Card, Empty, Limits, fmtRating, rateColor } from '../ui'
 import { ensurePhotos } from '../photos'
+import { ScreenPdfButton } from '../download'
 
 type Side = 'home' | 'away'
 type Tab = 'overview' | 'lineups' | 'explorer' | 'shots' | 'players' | 'networks' | 'defence'
@@ -105,6 +106,8 @@ function MatchView({ mid }: { mid: number }) {
         <div className="subtabs" style={{ marginBottom: 0 }}>
           {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
         </div>
+        <ScreenPdfButton className="btn ghost sm" label={focus ? 'PDF du joueur' : 'PDF de cet onglet'}
+          title={`${focus ? `${d.lineups[focus.side].find((x: Any) => x.player_id === focus.id)?.name ?? 'Joueur'} — ` : ''}${m.home.name} ${m.score.home ?? ''}-${m.score.away ?? ''} ${m.away.name} — ${String(m.date).slice(0, 10)}`} />
         <div className="sb-focus">
           <select value={focus ? `${focus.side}:${focus.id}` : ''} onChange={(e) => {
             const [side, id] = e.target.value.split(':')

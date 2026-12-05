@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { api, fmt, type Any } from '../api'
 import { SeriesLine } from '../charts'
-import { DownloadButton } from '../download'
+import { DownloadButton, ScreenPdfButton } from '../download'
 import { friendlyError, hasKey } from '../ai/claude'
 import { writeReport } from '../ai/report'
 import { saveBlob } from '../engine'
@@ -52,6 +52,7 @@ export default function PlayerPage({ playerId, setPlayerId, openClub }: { player
         </select>
         <label className="small muted" title="Temps de jeu minimum des joueurs du groupe de comparaison">Groupe ≥
           <input type="number" value={minMin} step={90} onChange={(e) => setMinMin(+e.target.value)} style={{ width: 76, marginLeft: 6 }} /> min</label>
+        {r && <ScreenPdfButton title={`Fiche joueur — ${r.identity.short_name ?? r.identity.name} — ${r.season}`} />}
         {r && <Exports kind="player" id={r.identity.id} season={r.season} />}
       </div>
       {!playerId && <Empty>Sélectionnez un joueur pour ouvrir sa fiche analytique.</Empty>}

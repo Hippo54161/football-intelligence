@@ -131,7 +131,7 @@ export function Exports({ kind, id, season }: { kind: string; id: number; season
   return (
     <div className="exports">
       {['pdf', 'xlsx', 'csv', 'json'].map((f) => (
-        <DownloadButton key={f} className="btn ghost" path={`/reports/${kind}/${id}?format=${f}${q}`}>{f.toUpperCase()}</DownloadButton>
+        <DownloadButton key={f} className="btn ghost" path={`/reports/${kind}/${id}?format=${f}${q}`}>{f === 'pdf' ? 'Rapport PDF' : f.toUpperCase()}</DownloadButton>
       ))}
     </div>
   )
