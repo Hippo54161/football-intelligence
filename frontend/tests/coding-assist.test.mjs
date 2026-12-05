@@ -73,3 +73,10 @@ test('open xG: same values as the server model, totals and blocks', async () => 
   assert.equal(r.bigHome, 1); assert.equal(r.bigAway, 0)
   assert.equal(r.blocks[0].home, r.home)
 })
+
+test('roster: name initials (FFF match sheets) are not positions', () => {
+  const r = parseRoster('1 Thomas G.\n7 David G. DC 63\n13 Alexis C. R 53')
+  assert.equal(r.players[0].name, 'Thomas G.'); assert.equal(r.players[0].position, null)
+  assert.equal(r.players[1].name, 'David G.'); assert.equal(r.players[1].position, 'CB'); assert.equal(r.players[1].out_min, 63)
+  assert.equal(r.players[2].starter, false); assert.equal(r.players[2].in_min, 53)
+})

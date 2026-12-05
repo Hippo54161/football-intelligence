@@ -30,6 +30,8 @@ export function parseRoster(text: string): { players: RosterPlayer[]; errors: st
     const mins: number[] = []
     const name: string[] = []
     for (const tok of tokens) {
+      // « G. », « M. » : the initial of a name (as on FFF match sheets), never a position
+      if (/^[A-Za-zÀ-ÿ]{1,2}\.$/.test(tok) && name.length) { name.push(tok); continue }
       const up = tok.toUpperCase().replace(/[().']/g, '')
       if (SUB_WORDS.includes(up)) { starter = false; continue }
       if (/^\d{1,3}$/.test(up) && name.length) { mins.push(parseInt(up, 10)); continue }
