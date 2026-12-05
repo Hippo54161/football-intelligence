@@ -29,6 +29,8 @@ const STAT_LABELS: Record<string, string> = {
 }
 const NEEDS_END = new Set(['pass', 'carry'])
 const POSITIONS = ['GK', 'RB', 'CB', 'LB', 'RWB', 'LWB', 'DM', 'CM', 'AM', 'RM', 'LM', 'RW', 'LW', 'ST']
+/** « 67:04 » like Veo and most match videos (minutes can exceed 60). */
+const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const hhmmss = (s: number) => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const now10 = (clock: MutableRefObject<Clock | null>) => Math.round((clock.current?.now() ?? 0) * 10) / 10
 
@@ -161,7 +163,7 @@ function ManualClock({ url, clockRef }: { url?: string | null; clockRef: Mutable
   const t = c?.now() ?? 0
   return (
     <div className="manual-clock">
-      <div className="mc-time" aria-live="off">{hhmmss(t)}</div>
+      <div className="mc-time" aria-live="off">{mmss(t)}</div>
       <div className="actions" style={{ justifyContent: 'center' }}>
         {[-10, -5, -1].map((d) => <button key={d} className="btn ghost sm" onClick={() => c?.seek(t + d)}>{d} s</button>)}
         <button className="btn" onClick={() => (c?.playing() ? c.pause() : c?.play())}>{c?.playing() ? '⏸ Pause' : '▶ Démarrer'}</button>
@@ -637,7 +639,7 @@ function MomentsCard({ vid, c, clock, onChange }: { vid: number; c: Coding; cloc
             clock.current?.seek(Math.max(0, m.t)); clock.current?.pause()
             window.dispatchEvent(new CustomEvent('fi:coding-preset', { detail: { team: m.team ?? undefined, kind: m.kind } }))
           }} title={coded(m) ? 'Déjà codé' : 'Caler le temps et préparer l’action'}>
-            <b>{hhmmss(m.t)}</b> {m.kind === 'goal' ? '⚽' : m.kind === 'shot' ? '◎' : '•'} {m.label}
+            <b>{mmss(m.t)}</b> {m.kind === 'goal' ? '⚽' : m.kind === 'shot' ? '◎' : '•'} {m.label}
             <span className="muted"> · {m.team === 'home' ? c.setup.home : m.team === 'away' ? c.setup.away : 'équipe ?'}</span>{coded(m) ? ' ✓' : ''}
           </button>))}</div>
         <p className="small warn">Ces moments ne sont pas des statistiques : seules les actions que vous codez (position, joueur, issue) sont publiées.</p>
