@@ -26,6 +26,48 @@ async function screenPdf(title: string, onStep: (s: string) => void) {
   onStep('Capture de la page…')
   const [{ toCanvas }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')])
   const bg = getComputedStyle(document.body).backgroundColor || '#070707'
+  const restore = await flattenSvgs(main)
+  try {
+    return await capture(main, title, bg, onStep, toCanvas, jsPDF)
+  } finally { restore() }
+}
+
+/** Pitch drawings scale a small drawing (metres) with a viewBox; copying computed styles breaks them, so they are
+    swapped for self-contained images (same size, with the page's CSS embedded) during the capture. */
+async function flattenSvgs(root: HTMLElement): Promise<() => void> {
+  const css = [...document.styleSheets].map((sh) => { try { return [...sh.cssRules].map((r) => r.cssText).join('\n') } catch { return '' } }).join('\n')
+  const swaps: [SVGSVGElement, HTMLImageElement][] = []
+  for (const svg of [...root.querySelectorAll('svg')] as SVGSVGElement[]) {
+    if (!svg.getAttribute('viewBox') || svg.getAttribute('width')) continue   // charts with fixed size are captured fine
+    const r = svg.getBoundingClientRect()
+    if (!r.width || !r.height) continue
+    const clone = svg.cloneNode(true) as SVGSVGElement
+    clone.setAttribute('width', String(r.width)); clone.setAttribute('height', String(r.height))
+    clone.setAttribute('class', `${svg.getAttribute('class') ?? ''}`)
+    // an SVG shown as an image cannot load outside files: embed photos (Wikimedia, CORS allowed) as data
+    for (const im of [...clone.querySelectorAll('image')]) {
+      const href = im.getAttribute('href') ?? ''
+      if (!href.startsWith('http')) continue
+      try {
+        const b = await (await fetch(href)).blob()
+        im.setAttribute('href', await new Promise<string>((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.readAsDataURL(b) }))
+      } catch { im.remove() }
+    }
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
+    style.textContent = css
+    clone.insertBefore(style, clone.firstChild)
+    const img = new Image()
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(clone))}`
+    img.style.cssText = `width:${r.width}px;height:${r.height}px;display:block`
+    await img.decode().catch(() => undefined)
+    svg.replaceWith(img)
+    swaps.push([svg, img])
+  }
+  return () => { for (const [svg, img] of swaps) img.replaceWith(svg) }
+}
+
+async function capture(main: HTMLElement, title: string, bg: string, onStep: (s: string) => void,
+  toCanvas: typeof import('html-to-image').toCanvas, jsPDF: typeof import('jspdf').jsPDF) {
   const w = main.scrollWidth, h = main.scrollHeight
   const ratio = Math.min(2, 30000 / Math.max(1, h))   // stay under browser canvas limits on very long pages
   const canvas = await toCanvas(main, {
